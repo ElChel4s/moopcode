@@ -1,26 +1,522 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-stone: #E6E8E9;
+  --surface-porcelain: #F2F4F5;
+  --surface-elevated: #F8F9FA;
+  --ink-primary: #13191B;
+  --ink-secondary: #4B555B;
+  --ink-muted: #788288;
+  --glacier-teal: #0D5C54;
+  --glacier-teal-soft: rgba(13, 92, 84, 0.12);
+  --cobalt-marine: #166088;
+  --cobalt-marine-soft: rgba(22, 96, 136, 0.12);
+  --plum-burgundy: #832158;
+  --plum-burgundy-soft: rgba(131, 33, 88, 0.12);
+  --border-neutral: rgba(19, 25, 27, 0.14);
+  --border-strong: rgba(19, 25, 27, 0.34);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg-stone);
+  --color-foreground: var(--ink-primary);
+  --font-display: var(--font-outfit);
+  --font-sans: var(--font-dm-sans);
+  --font-mono: var(--font-jetbrains-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    background-color: var(--bg-stone);
+    color: var(--ink-primary);
+    font-family: var(--font-dm-sans), sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-outfit), sans-serif;
+    letter-spacing: -0.025em;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.font-display {
+  font-family: var(--font-outfit), sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.font-mono-tech {
+  font-family: var(--font-jetbrains-mono), monospace;
+}
+
+/* =========================================================
+   ANIMACIONES DE OLAS FLUIDAS EN EL ARTE SVG DE FONDO
+   ========================================================= */
+@keyframes oceanSwellPrimary {
+  0%,
+  100% {
+    transform: translate3d(-55px, -14px, 0) scaleY(0.92);
+  }
+  50% {
+    transform: translate3d(55px, 24px, 0) scaleY(1.14);
+  }
+}
+
+@keyframes oceanSwellSecondary {
+  0%,
+  100% {
+    transform: translate3d(50px, 16px, 0) scaleY(1.12);
+  }
+  50% {
+    transform: translate3d(-50px, -24px, 0) scaleY(0.88);
+  }
+}
+
+@keyframes slowOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slowOrbitSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -120;
+  }
+}
+
+.svg-wave-primary {
+  transform-origin: center;
+  animation: oceanSwellPrimary 8.5s ease-in-out infinite;
+}
+
+.svg-wave-secondary {
+  transform-origin: center;
+  animation: oceanSwellSecondary 10.5s ease-in-out infinite;
+}
+
+.svg-orbit-cw {
+  transform-origin: 1180px 210px;
+  animation: slowOrbitSpin 45s linear infinite;
+}
+
+.svg-orbit-ccw {
+  transform-origin: 290px 690px;
+  animation: slowOrbitSpinReverse 38s linear infinite;
+}
+
+.svg-dash-flow {
+  animation: dashFlow 8s linear infinite;
+}
+
+/* =========================================================
+   SUPERFICIES ARQUITECTÓNICAS NEUTRAS & CORTES ÚNICOS
+   ========================================================= */
+.architect-panel {
+  background: rgba(242, 244, 245, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-neutral);
+  border-radius: 26px 6px 26px 6px;
+  position: relative;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.architect-panel:hover {
+  border-color: var(--border-strong);
+}
+
+.architect-rail-left {
+  border-left: 3px solid rgba(19, 25, 27, 0.42);
+}
+
+.architect-rail-top {
+  border-top: 3px solid rgba(19, 25, 27, 0.42);
+}
+
+/* =========================================================
+   MENÚ RADIAL TIPO TAMBOR DE REVÓLVER (IZQUIERDA)
+   ========================================================= */
+.revolver-dock {
+  position: fixed;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 50;
+  width: 68px;
+  height: 68px;
+}
+
+.revolver-hit-zone {
+  position: absolute;
+  left: -20px;
+  top: -140px;
+  width: 310px;
+  height: 348px;
+  pointer-events: none;
+}
+
+.revolver-dock:hover .revolver-hit-zone,
+.revolver-dock.is-open .revolver-hit-zone {
+  pointer-events: auto;
+}
+
+.revolver-core {
+  width: 62px;
+  height: 62px;
+  border-radius: 9999px;
+  background: var(--surface-elevated);
+  border: 1px solid rgba(19, 25, 27, 0.2);
+  box-shadow: 0 10px 24px -14px rgba(19, 25, 27, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 20;
+  transition:
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease;
+}
+
+.revolver-dock:hover .revolver-core,
+.revolver-dock.is-open .revolver-core {
+  transform: rotate(72deg);
+  border-color: var(--plum-burgundy);
+}
+
+.chamber-btn {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: var(--surface-elevated);
+  border: 1px solid rgba(19, 25, 27, 0.16);
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(0px, 0px) scale(0.45) rotate(-90deg);
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease,
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+  box-shadow: 0 8px 18px -10px rgba(19, 25, 27, 0.16);
+}
+
+.revolver-dock:hover .chamber-btn,
+.revolver-dock:focus-within .chamber-btn,
+.revolver-dock.is-open .chamber-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Posiciones orbitales del tambor */
+.revolver-dock:hover .chamber-1,
+.revolver-dock:focus-within .chamber-1,
+.revolver-dock.is-open .chamber-1 {
+  transform: translate(34px, -118px) scale(1) rotate(0deg);
+  transition-delay: 0.03s;
+}
+.revolver-dock:hover .chamber-2,
+.revolver-dock:focus-within .chamber-2,
+.revolver-dock.is-open .chamber-2 {
+  transform: translate(96px, -66px) scale(1) rotate(0deg);
+  transition-delay: 0.07s;
+}
+.revolver-dock:hover .chamber-3,
+.revolver-dock:focus-within .chamber-3,
+.revolver-dock.is-open .chamber-3 {
+  transform: translate(118px, 0px) scale(1) rotate(0deg);
+  transition-delay: 0.11s;
+}
+.revolver-dock:hover .chamber-4,
+.revolver-dock:focus-within .chamber-4,
+.revolver-dock.is-open .chamber-4 {
+  transform: translate(96px, 66px) scale(1) rotate(0deg);
+  transition-delay: 0.15s;
+}
+.revolver-dock:hover .chamber-5,
+.revolver-dock:focus-within .chamber-5,
+.revolver-dock.is-open .chamber-5 {
+  transform: translate(34px, 118px) scale(1) rotate(0deg);
+  transition-delay: 0.19s;
+}
+
+.chamber-btn:hover {
+  background: var(--surface-porcelain);
+  color: var(--ink-primary);
+  border-color: rgba(19, 25, 27, 0.34);
+}
+
+.chamber-btn.active-pillar {
+  background: var(--surface-porcelain);
+  color: var(--plum-burgundy);
+  border-color: rgba(131, 33, 88, 0.55);
+  box-shadow: 0 6px 14px -8px rgba(131, 33, 88, 0.25);
+}
+
+.chamber-label {
+  position: absolute;
+  left: 58px;
+  white-space: nowrap;
+  background: var(--surface-elevated);
+  color: var(--ink-primary);
+  border: 1px solid rgba(19, 25, 27, 0.16);
+  box-shadow: 0 8px 20px -12px rgba(19, 25, 27, 0.18);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 12px 4px 12px 4px;
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.chamber-btn:hover .chamber-label,
+.chamber-btn:focus-visible .chamber-label {
+  opacity: 1;
+  transform: translateX(0px);
+}
+
+/* =========================================================
+   ASTROLABIO MODULAR & LABORATORIO (/lab)
+   ========================================================= */
+.astro-node {
+  cursor: pointer;
+  transition: transform 0.25s ease;
+}
+
+.astro-node:hover {
+  transform: scale(1.08);
+}
+
+.btn-asymmetric {
+  border-radius: 16px 4px 16px 4px;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.btn-asymmetric:active {
+  transform: scale(0.98);
+}
+
+.lab-tab-btn,
+.mc-tab-btn,
+.fin-tab-btn {
+  position: relative;
+  padding: 10px 4px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  transition: color 0.2s ease;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lab-tab-btn:hover,
+.mc-tab-btn:hover,
+.fin-tab-btn:hover {
+  color: var(--ink-primary);
+}
+
+.lab-tab-btn.is-active,
+.mc-tab-btn.is-active,
+.fin-tab-btn.is-active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.lab-tab-btn.is-active::after,
+.mc-tab-btn.is-active::after,
+.fin-tab-btn.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2.5px;
+  background: var(--plum-burgundy);
+  border-radius: 2px;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(19, 25, 27, 0.16);
+  border-radius: 99px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(19, 25, 27, 0.32);
+}
+
+.toggle-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(19, 25, 27, 0.18);
+  transition: background-color 0.25s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toggle-switch.is-on-teal {
+  background: var(--glacier-teal);
+}
+
+.toggle-switch.is-on-teal::after {
+  transform: translateX(18px);
+}
+
+.fn-item {
+  border-left: 2.5px solid transparent;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.fn-item:hover {
+  background: rgba(248, 249, 250, 0.85);
+}
+
+.fn-item.is-selected {
+  background: #ffffff;
+  border-left-color: var(--plum-burgundy);
+  box-shadow: 0 4px 12px -4px rgba(19, 25, 27, 0.08);
+}
+
+.erd-table-card {
+  cursor: grab;
+  user-select: none;
+}
+
+.erd-table-card:active {
+  cursor: grabbing;
+}
+
+.erd-table-card:hover {
+  filter: drop-shadow(0 8px 16px rgba(19, 25, 27, 0.14));
+}
+
+@media (max-width: 768px) {
+  .revolver-dock {
+    left: 14px;
+    top: auto;
+    bottom: 22px;
+    transform: none;
+  }
+
+  .revolver-hit-zone {
+    top: -210px;
+    height: 280px;
+  }
+
+  .revolver-dock.is-open .chamber-1,
+  .revolver-dock:hover .chamber-1 {
+    transform: translate(0px, -175px) scale(1);
+  }
+  .revolver-dock.is-open .chamber-2,
+  .revolver-dock:hover .chamber-2 {
+    transform: translate(58px, -155px) scale(1);
+  }
+  .revolver-dock.is-open .chamber-3,
+  .revolver-dock:hover .chamber-3 {
+    transform: translate(105px, -112px) scale(1);
+  }
+  .revolver-dock.is-open .chamber-4,
+  .revolver-dock:hover .chamber-4 {
+    transform: translate(135px, -58px) scale(1);
+  }
+  .revolver-dock.is-open .chamber-5,
+  .revolver-dock:hover .chamber-5 {
+    transform: translate(145px, 0px) scale(1);
+  }
+}
+
+/* ============================================================================
+   UTILIDADES DE POPOVER, SCROLLBAR E IMPRESIÓN (COTIZADOR / GLOBALES)
+   ============================================================================ */
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.popover-in {
+  animation: popIn 0.14s ease-out;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+  }
 }
