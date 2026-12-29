@@ -2280,8 +2280,8 @@ function Metamorphosis3DStage({
           </span>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col justify-center gap-4 sm:gap-6 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center lg:my-auto">
-          <div className="lg:col-span-5 space-y-2 sm:space-y-4">
+        <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col justify-center gap-3 sm:gap-6 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center lg:my-auto min-h-0">
+          <div className="relative z-10 shrink-0 lg:col-span-5 space-y-2 sm:space-y-4">
             <span className="text-xs font-semibold text-[#1B4D6E] block">
               De una idea en borrador a un sistema funcionando.
             </span>
@@ -2330,7 +2330,7 @@ function Metamorphosis3DStage({
             </div>
           </div>
 
-          <div className="lg:col-span-7 scene-3d-wrap relative min-h-[250px] sm:min-h-[400px] flex items-center justify-center">
+          <div className="lg:col-span-7 scene-3d-wrap relative z-0 min-h-[260px] sm:min-h-[400px] overflow-hidden md:overflow-visible flex items-center justify-center shrink-0">
             {/* ACTO 01: PAPEL CAÓTICO -> MÓDULOS DIGITALES PORCELANA GRIS */}
             <div
               className="preserve-3d absolute inset-0 flex items-center justify-center"
@@ -2592,18 +2592,20 @@ function Metamorphosis3DStage({
 
             {/* ACTO 03: CAPAS FLOTANTES — FUERA DE LA CAJA */}
             <div
-              className="preserve-3d absolute inset-0 flex items-center justify-center"
+              className="preserve-3d absolute inset-0 flex items-center justify-center px-0.5 md:px-0"
               style={{
                 opacity: act3In,
                 pointerEvents: act3In > 0.2 ? "auto" : "none",
-                transform: `rotateX(${lerp(10, isMobile ? 2 : 5, act3In)}deg) rotateY(${lerp(
-                  -8,
-                  isMobile ? 0 : -4,
-                  act3In
-                )}deg)`,
+                transform: isMobile
+                  ? `translate3d(0, ${lerp(12, 0, act3In)}px, 0)`
+                  : `rotateX(${lerp(10, 5, act3In)}deg) rotateY(${lerp(
+                      -8,
+                      -4,
+                      act3In
+                    )}deg)`,
               }}
             >
-              <div className="preserve-3d relative w-full max-w-[600px] flex flex-col justify-center gap-2.5 sm:gap-4">
+              <div className="preserve-3d relative w-full max-w-[600px] flex flex-col justify-center gap-2 sm:gap-4">
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 600 300"
@@ -2630,21 +2632,23 @@ function Metamorphosis3DStage({
                 </svg>
 
                 <div
-                  className="relative z-10 bg-[#F2F4F5] border border-[#13191B]/12 rounded-tl-[22px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[22px] sm:rounded-br-[26px] rounded-bl-[6px] p-3 sm:p-5 shadow-sm flex items-center justify-between gap-3"
+                  className="relative z-10 bg-[#F2F4F5] border border-[#13191B]/12 rounded-tl-[18px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[18px] sm:rounded-br-[26px] rounded-bl-[6px] p-2.5 sm:p-5 shadow-sm flex items-center justify-between gap-3"
                   style={{
-                    transform: `translate3d(${lerp(-20, 0, act3In)}px, 0, ${
-                      22 * depthScale * act3In
-                    }px)`,
+                    transform: isMobile
+                      ? `translate3d(${lerp(-10, 0, act3In)}px, 0, 0)`
+                      : `translate3d(${lerp(-20, 0, act3In)}px, 0, ${
+                          22 * depthScale * act3In
+                        }px)`,
                   }}
                 >
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#1B4D6E] tabular-nums">
+                  <div className="min-w-0">
+                    <span className="block text-[10px] sm:text-[11px] leading-none font-semibold text-[#1B4D6E] tabular-nums">
                       01 · Personal
                     </span>
-                    <h3 className="font-display text-sm sm:text-lg font-semibold text-[#13191B]">
+                    <h3 className="font-display text-[13px] sm:text-lg leading-tight font-semibold text-[#13191B] mt-1">
                       Apps personales
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-[#4A5559] mt-0.5">
+                    <p className="text-[11px] sm:text-xs leading-snug text-[#4A5559] mt-0.5 line-clamp-2 sm:line-clamp-none">
                       Hábitos, finanzas propias, colecciones o herramientas
                       privadas.
                     </p>
@@ -2655,21 +2659,23 @@ function Metamorphosis3DStage({
                 </div>
 
                 <div
-                  className="relative z-10 sm:ml-8 bg-[#F2F4F5] border border-[#1E6F5C]/45 rounded-tl-[22px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[22px] sm:rounded-br-[26px] rounded-bl-[6px] p-3 sm:p-5 shadow-md flex items-center justify-between gap-3"
+                  className="relative z-10 md:ml-8 bg-[#F2F4F5] border border-[#1E6F5C]/45 rounded-tl-[18px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[18px] sm:rounded-br-[26px] rounded-bl-[6px] p-2.5 sm:p-5 shadow-md flex items-center justify-between gap-3"
                   style={{
-                    transform: `translate3d(${lerp(24, 0, act3In)}px, 0, ${
-                      54 * depthScale * act3In
-                    }px)`,
+                    transform: isMobile
+                      ? `translate3d(${lerp(12, 0, act3In)}px, 0, 0)`
+                      : `translate3d(${lerp(24, 0, act3In)}px, 0, ${
+                          54 * depthScale * act3In
+                        }px)`,
                   }}
                 >
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#1E6F5C] tabular-nums">
+                  <div className="min-w-0">
+                    <span className="block text-[10px] sm:text-[11px] leading-none font-semibold text-[#1E6F5C] tabular-nums">
                       02 · Herramientas / IA
                     </span>
-                    <h3 className="font-display text-sm sm:text-lg font-semibold text-[#13191B]">
+                    <h3 className="font-display text-[13px] sm:text-lg leading-tight font-semibold text-[#13191B] mt-1">
                       Herramientas experimentales e IA
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-[#4A5559] mt-0.5">
+                    <p className="text-[11px] sm:text-xs leading-snug text-[#4A5559] mt-0.5 line-clamp-2 sm:line-clamp-none">
                       Copilotos de estudio, generadores automáticos y bots
                       útiles en WhatsApp.
                     </p>
@@ -2680,21 +2686,23 @@ function Metamorphosis3DStage({
                 </div>
 
                 <div
-                  className="relative z-10 bg-[#F2F4F5] border border-[#832158]/40 rounded-tl-[22px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[22px] sm:rounded-br-[26px] rounded-bl-[6px] p-3 sm:p-5 shadow-sm flex items-center justify-between gap-3"
+                  className="relative z-10 bg-[#F2F4F5] border border-[#832158]/40 rounded-tl-[18px] sm:rounded-tl-[26px] rounded-tr-[6px] rounded-br-[18px] sm:rounded-br-[26px] rounded-bl-[6px] p-2.5 sm:p-5 shadow-sm flex items-center justify-between gap-3"
                   style={{
-                    transform: `translate3d(${lerp(-16, 0, act3In)}px, 0, ${
-                      32 * depthScale * act3In
-                    }px)`,
+                    transform: isMobile
+                      ? `translate3d(${lerp(-8, 0, act3In)}px, 0, 0)`
+                      : `translate3d(${lerp(-16, 0, act3In)}px, 0, ${
+                          32 * depthScale * act3In
+                        }px)`,
                   }}
                 >
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#832158] tabular-nums">
+                  <div className="min-w-0">
+                    <span className="block text-[10px] sm:text-[11px] leading-none font-semibold text-[#832158] tabular-nums">
                       03 · Creativo
                     </span>
-                    <h3 className="font-display text-sm sm:text-lg font-semibold text-[#13191B]">
+                    <h3 className="font-display text-[13px] sm:text-lg leading-tight font-semibold text-[#13191B] mt-1">
                       Experiencias interactivas y regalos digitales
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-[#4A5559] mt-0.5">
+                    <p className="text-[11px] sm:text-xs leading-snug text-[#4A5559] mt-0.5 line-clamp-2 sm:line-clamp-none">
                       Scrapbooks animados, invitaciones vivas, mini-juegos web y
                       detalles únicos.
                     </p>
