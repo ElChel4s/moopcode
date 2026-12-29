@@ -2245,8 +2245,8 @@ function Metamorphosis3DStage({
         height: isMobile ? "calc(100svh + 1900px)" : "calc(100svh + 3400px)",
       }}
     >
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-start gap-3 md:justify-between md:gap-0 px-4 sm:px-8 lg:px-12 pt-[74px] pb-[calc(88px+env(safe-area-inset-bottom))] sm:pt-24 md:pb-8">
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-4 z-20">
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col gap-3 md:justify-between md:gap-0 px-4 sm:px-8 lg:px-12 pt-[76px] pb-[calc(88px+env(safe-area-inset-bottom))] sm:pt-24 md:pb-8">
+        <div className="max-w-7xl w-full mx-auto shrink-0 flex items-center justify-between gap-4 z-20">
           <div className="flex items-center gap-1 text-xs font-medium tabular-nums">
             {WORLD_ACTS.map((act) => {
               const isAct = act.index === activeActIndex;
@@ -2280,7 +2280,7 @@ function Metamorphosis3DStage({
           </span>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col justify-center gap-3 sm:gap-6 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center lg:my-auto min-h-0">
+        <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col justify-start md:justify-center gap-4 sm:gap-6 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center lg:my-auto min-h-0">
           <div className="relative z-10 shrink-0 lg:col-span-5 space-y-2 sm:space-y-4">
             <span className="text-xs font-semibold text-[#1B4D6E] block">
               De una idea en borrador a un sistema funcionando.
@@ -2429,7 +2429,7 @@ function Metamorphosis3DStage({
               <div className="w-full max-w-[600px] bg-[#F2F4F5] border border-[#13191B]/12 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-4 sm:p-6 shadow-md">
                 <div className="flex items-center justify-between pb-2.5 sm:pb-3 mb-3 sm:mb-4 border-b border-[#1E6F5C]/45">
                   <span className="text-xs font-medium text-[#13191B]">
-                    tu-marca.bo
+                    tu-marca.com
                   </span>
                   <span className="text-[11px] font-medium text-[#1E6F5C]">
                     Vista editorial
@@ -2716,7 +2716,7 @@ function Metamorphosis3DStage({
           </div>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-center md:justify-between gap-3 text-xs text-[#4A5559] z-20 pt-1 md:pt-0">
+        <div className="max-w-7xl w-full mx-auto shrink-0 mt-4 md:mt-0 flex items-center justify-center md:justify-between gap-3 text-xs text-[#4A5559] z-20 pt-1 md:pt-0">
           <span
             className="hidden md:inline"
             style={{ opacity: clamp01(1 - p * 9) }}
