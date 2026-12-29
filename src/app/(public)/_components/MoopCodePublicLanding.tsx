@@ -2717,15 +2717,12 @@ function Metamorphosis3DStage({
         </div>
 
         <div className="max-w-7xl w-full mx-auto shrink-0 mt-4 md:mt-0 flex items-center justify-center md:justify-between gap-3 text-xs text-[#4A5559] z-20 pt-1 md:pt-0">
-          <span
-            className="hidden md:inline"
-            style={{ opacity: clamp01(1 - p * 9) }}
-          >
+          <span style={{ opacity: clamp01(1 - p * 9) }}>
             Desliza para recorrer la transformación ↓
           </span>
           <a
             href="#capacidades"
-            className="min-h-[44px] inline-flex items-center justify-center px-3 text-xs font-semibold md:font-medium text-[#1B4D6E] hover:text-[#1E6F5C] transition-colors text-center"
+            className="hidden md:inline-flex min-h-[44px] items-center justify-center px-3 text-xs font-medium text-[#1B4D6E] hover:text-[#1E6F5C] transition-colors text-center"
           >
             Ver todo lo que podemos programar ↓
           </a>
