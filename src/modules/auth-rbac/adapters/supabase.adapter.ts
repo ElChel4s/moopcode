@@ -549,8 +549,9 @@ export class SupabaseAuthAdapter implements IAuthProvider {
   }
 
   async unenrollMfa(
-    factorId: string
-  ): Promise<{ success: boolean; error?: string }> {
+    factorId: string,
+    totpCode?: string
+  ): Promise<{ success: boolean; requiresAal2?: boolean; error?: string }> {
     const supabase = await createServerSupabase();
     const {
       data: { user },
@@ -561,8 +562,43 @@ export class SupabaseAuthAdapter implements IAuthProvider {
       return { success: false, error: "Sesión no autorizada." };
     }
 
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    const currentLevel = aalData?.currentLevel ?? "aal1";
+
+    if (currentLevel !== "aal2") {
+      const normalizedCode = (totpCode ?? "").replace(/\D/g, "");
+      if (normalizedCode.length !== 6) {
+        return {
+          success: false,
+          requiresAal2: true,
+        };
+      }
+
+      const { error: verifyError } =
+        await supabase.auth.mfa.challengeAndVerify({
+          factorId,
+          code: normalizedCode,
+        });
+
+      if (verifyError) {
+        return {
+          success: false,
+          requiresAal2: true,
+          error: "Código incorrecto o expirado. Inténtalo de nuevo.",
+        };
+      }
+    }
+
     const { error } = await supabase.auth.mfa.unenroll({ factorId });
     if (error) {
+      const lowerMsg = (error.message || "").toLowerCase();
+      if (lowerMsg.includes("aal2") && !totpCode) {
+        return {
+          success: false,
+          requiresAal2: true,
+        };
+      }
       return {
         success: false,
         error: error.message || "No se pudo desactivar el factor 2FA.",

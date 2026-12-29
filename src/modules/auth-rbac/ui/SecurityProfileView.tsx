@@ -123,8 +123,16 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  // 2FA TOTP Enrollment
-  const verifiedTotp = initialData.mfaFactors.find(
+  // 2FA TOTP Enrollment & Unenroll
+  const [unenrolledFactorIds, setUnenrolledFactorIds] = useState<string[]>([]);
+  const [localAalOverride, setLocalAalOverride] = useState<
+    "aal1" | "aal2" | null
+  >(null);
+  const mfaFactors = initialData.mfaFactors.filter(
+    (factor) => !unenrolledFactorIds.includes(factor.id)
+  );
+  const currentAal = localAalOverride ?? initialData.currentAal;
+  const verifiedTotp = mfaFactors.find(
     (factor) => factor.factorType === "totp" && factor.status === "verified"
   );
   const [pendingEnrollment, setPendingEnrollment] =
@@ -132,6 +140,9 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
   const [totpVerificationCode, setTotpVerificationCode] = useState("");
   const [isMfaBusy, setIsMfaBusy] = useState(false);
   const [confirmingDisableMfa, setConfirmingDisableMfa] = useState(false);
+  const [disableRequiresCode, setDisableRequiresCode] = useState(false);
+  const [disableTotpCode, setDisableTotpCode] = useState("");
+  const [disableMfaError, setDisableMfaError] = useState<string | null>(null);
 
   // Perfil secundario de respaldo
   const [username, setUsername] = useState(initialData.profile.username ?? "");
@@ -227,6 +238,7 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
 
       setPendingEnrollment(null);
       setTotpVerificationCode("");
+      setLocalAalOverride("aal2");
       triggerToast("Autenticación en dos pasos activada.");
       router.refresh();
     } catch {
@@ -236,21 +248,55 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
     }
   }
 
-  async function handleDisableMfa(factorId: string) {
+  function resetDisableMfaCard() {
+    setConfirmingDisableMfa(false);
+    setDisableRequiresCode(false);
+    setDisableTotpCode("");
+    setDisableMfaError(null);
+  }
+
+  async function handleDisableMfa(factorId: string, codeOverride?: string) {
+    if (disableRequiresCode && codeOverride === undefined) {
+      return;
+    }
+
+    const cleanCode = codeOverride?.replace(/\D/g, "");
+    if (cleanCode !== undefined && cleanCode.length !== 6) {
+      setDisableMfaError("Ingresa los 6 dígitos de Google Authenticator.");
+      return;
+    }
+
     setIsMfaBusy(true);
+    setDisableMfaError(null);
     try {
-      const result = await disableMfaAction(factorId);
+      const result = await disableMfaAction(factorId, cleanCode);
       if (!result.success) {
-        triggerToast(result.error);
+        if (result.requiresAal2) {
+          setDisableRequiresCode(true);
+          if (result.error) {
+            setDisableMfaError(result.error);
+          }
+          return;
+        }
+        const message =
+          result.error ?? "No se pudo desactivar el factor 2FA.";
+        setDisableMfaError(message);
+        triggerToast(message);
         return;
       }
 
       setPendingEnrollment(null);
-      setConfirmingDisableMfa(false);
+      setUnenrolledFactorIds((prev) =>
+        prev.includes(factorId) ? prev : [...prev, factorId]
+      );
+      setLocalAalOverride("aal1");
+      resetDisableMfaCard();
       triggerToast("Factor de doble autenticación desactivado.");
       router.refresh();
     } catch {
-      triggerToast("No se pudo desactivar el factor 2FA.");
+      const fallback = "No se pudo desactivar el factor 2FA.";
+      setDisableMfaError(fallback);
+      triggerToast(fallback);
     } finally {
       setIsMfaBusy(false);
     }
@@ -400,15 +446,19 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
         <div className="flex flex-wrap items-center gap-5 sm:gap-7">
           <div>
             <span className="block text-xs text-[#788288]">Estado 2FA</span>
-            <span className="text-xl sm:text-2xl font-display font-semibold text-[#13191B]">
-              {verifiedTotp ? "Activo" : "Opcional"}
+            <span
+              className={`text-xl sm:text-2xl font-display font-semibold ${
+                verifiedTotp ? "text-[#0D5C54]" : "text-[#13191B]"
+              }`}
+            >
+              {verifiedTotp ? "Activo" : "Inactivo"}
             </span>
           </div>
           <div className="h-8 w-px bg-[#13191B]/15" />
           <div>
             <span className="block text-xs text-[#788288]">Nivel Sesión</span>
             <span className="text-xl sm:text-2xl font-display font-semibold tabular-nums text-[#0D5C54]">
-              {initialData.currentAal}
+              {currentAal}
             </span>
           </div>
         </div>
@@ -774,35 +824,135 @@ export function SecurityProfileView({ initialData }: SecurityProfileViewProps) {
 
                 {confirmingDisableMfa ? (
                   <div className="rounded-xl border border-[#832158]/30 bg-[#832158]/8 p-4 space-y-3">
-                    <p className="text-xs font-medium text-[#832158]">
-                      ¿Confirmas desactivar la autenticación en dos pasos? Tu
-                      cuenta quedará protegida únicamente por contraseña.
-                    </p>
-                    <div className="flex flex-wrap gap-2.5">
-                      <button
-                        type="button"
-                        disabled={isMfaBusy}
-                        onClick={() => handleDisableMfa(verifiedTotp.id)}
-                        className="flex-1 py-2 px-3 text-xs font-medium bg-[#832158] text-white rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:opacity-95 transition-opacity disabled:opacity-60"
+                    {disableRequiresCode ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleDisableMfa(
+                            verifiedTotp.id,
+                            disableTotpCode
+                          );
+                        }}
+                        className="space-y-3"
                       >
-                        {isMfaBusy ? "Desactivando..." : "Sí, desactivar 2FA"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isMfaBusy}
-                        onClick={() => setConfirmingDisableMfa(false)}
-                        className="py-2 px-3 text-xs font-medium border border-[#13191B]/20 bg-[#F8F9FA] text-[#4B555B] rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:text-[#13191B]"
-                      >
-                        Cancelar
-                      </button>
-                    </div>
+                        <p className="text-xs font-medium text-[#13191B] leading-relaxed">
+                          Por seguridad, tu sesión está en{" "}
+                          <span className="font-semibold text-[#832158]">
+                            {currentAal}
+                          </span>
+                          . Ingresa el código de 6 dígitos de Google
+                          Authenticator para verificar tu identidad y desactivar
+                          el 2FA.
+                        </p>
+
+                        <div>
+                          <label
+                            htmlFor="disableTotpCode"
+                            className="mb-1.5 block text-[11px] font-semibold text-[#4B555B]"
+                          >
+                            Código de Google Authenticator
+                          </label>
+                          <input
+                            id="disableTotpCode"
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            autoComplete="one-time-code"
+                            autoFocus
+                            maxLength={6}
+                            disabled={isMfaBusy}
+                            value={disableTotpCode}
+                            onChange={(e) => {
+                              setDisableTotpCode(
+                                e.target.value.replace(/\D/g, "").slice(0, 6)
+                              );
+                              if (disableMfaError) setDisableMfaError(null);
+                            }}
+                            placeholder="000000"
+                            className="w-full rounded-xl border border-[#13191B]/20 bg-[#F8F9FA] px-3.5 py-2.5 text-center text-base font-display font-semibold tracking-[0.3em] text-[#13191B] tabular-nums placeholder-[#788288] focus:border-[#832158] focus:outline-none"
+                          />
+                        </div>
+
+                        {disableMfaError && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-[#832158]"
+                          >
+                            {disableMfaError}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap gap-2.5">
+                          <button
+                            type="submit"
+                            disabled={isMfaBusy || disableTotpCode.length !== 6}
+                            className="flex-1 py-2.5 px-3 text-xs font-medium bg-[#832158] text-white rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:opacity-95 transition-opacity disabled:opacity-55 cursor-pointer"
+                          >
+                            {isMfaBusy
+                              ? "Verificando..."
+                              : "Verificar y desactivar 2FA"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isMfaBusy}
+                            onClick={resetDisableMfaCard}
+                            className="py-2.5 px-3 text-xs font-medium border border-[#13191B]/20 bg-[#F8F9FA] text-[#4B555B] rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:text-[#13191B] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <p className="text-xs font-medium text-[#832158]">
+                          ¿Confirmas desactivar la autenticación en dos pasos?
+                          Tu cuenta quedará protegida únicamente por
+                          contraseña.
+                        </p>
+                        {disableMfaError && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-[#832158]"
+                          >
+                            {disableMfaError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2.5">
+                          <button
+                            type="button"
+                            disabled={isMfaBusy}
+                            onClick={() =>
+                              void handleDisableMfa(verifiedTotp.id)
+                            }
+                            className="flex-1 py-2 px-3 text-xs font-medium bg-[#832158] text-white rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:opacity-95 transition-opacity disabled:opacity-60 cursor-pointer"
+                          >
+                            {isMfaBusy
+                              ? "Verificando..."
+                              : "Sí, desactivar 2FA"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isMfaBusy}
+                            onClick={resetDisableMfaCard}
+                            className="py-2 px-3 text-xs font-medium border border-[#13191B]/20 bg-[#F8F9FA] text-[#4B555B] rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:text-[#13191B] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <button
                     type="button"
                     disabled={isMfaBusy}
-                    onClick={() => setConfirmingDisableMfa(true)}
-                    className="w-full py-2.5 px-4 text-xs sm:text-sm font-medium border border-[#832158]/40 text-[#832158] rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:bg-[#832158] hover:text-white transition-colors disabled:opacity-60"
+                    onClick={() => {
+                      setDisableMfaError(null);
+                      setDisableRequiresCode(false);
+                      setDisableTotpCode("");
+                      setConfirmingDisableMfa(true);
+                    }}
+                    className="w-full py-2.5 px-4 text-xs sm:text-sm font-medium border border-[#832158]/40 text-[#832158] rounded-tl-xl rounded-br-xl rounded-tr-sm rounded-bl-sm hover:bg-[#832158] hover:text-white transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     Desactivar 2FA
                   </button>

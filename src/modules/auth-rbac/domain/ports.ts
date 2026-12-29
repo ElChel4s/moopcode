@@ -37,7 +37,10 @@ export interface IAuthProvider {
     meta?: AuthRequestMeta
   ): Promise<{ success: boolean; error?: string }>;
 
-  unenrollMfa(factorId: string): Promise<{ success: boolean; error?: string }>;
+  unenrollMfa(
+    factorId: string,
+    totpCode?: string
+  ): Promise<{ success: boolean; requiresAal2?: boolean; error?: string }>;
 
   listMfaFactors(): Promise<MfaFactorSummary[]>;
 

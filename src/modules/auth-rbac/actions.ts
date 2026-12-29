@@ -158,24 +158,41 @@ export async function confirmMfaEnrollmentAction(
 }
 
 export async function disableMfaAction(
-  factorId: string
-): Promise<{ success: true } | { success: false; error: string }> {
+  factorId: string,
+  totpCode?: string
+): Promise<
+  | { success: true }
+  | { success: false; requiresAal2?: boolean; error?: string }
+> {
   const parsedId = idParamSchema.safeParse(factorId);
   if (!parsedId.success) {
     return { success: false, error: "Identificador de factor 2FA inválido." };
   }
 
+  const cleanCode = totpCode?.replace(/\D/g, "").trim() || undefined;
+  if (cleanCode !== undefined && !/^\d{6}$/.test(cleanCode)) {
+    return {
+      success: false,
+      requiresAal2: true,
+      error: "Ingresa un código numérico de 6 dígitos.",
+    };
+  }
+
   const adapter = createAuthAdapter();
-  const result = await adapter.unenrollMfa(parsedId.data);
+  const result = await adapter.unenrollMfa(parsedId.data, cleanCode);
 
   if (!result.success) {
     return {
       success: false,
-      error: result.error ?? "No se pudo desactivar el factor 2FA.",
+      requiresAal2: result.requiresAal2,
+      error: result.requiresAal2
+        ? result.error
+        : (result.error ?? "No se pudo desactivar el factor 2FA."),
     };
   }
 
   revalidatePath("/security");
+  revalidatePath("/dashboard");
   revalidatePath("/");
   return { success: true };
 }
