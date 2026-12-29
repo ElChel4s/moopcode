@@ -191,6 +191,15 @@ const METAMORPHOSIS_STEPS = [
   "Sistema en marcha",
 ];
 
+const MARQUEE_ITEMS: { text: string; serif?: boolean }[] = [
+  { text: "Páginas web" },
+  { text: "Sistemas operativos", serif: true },
+  { text: "Automatizaciones" },
+  { text: "Ideas a medida", serif: true },
+  { text: "Código propio" },
+  { text: "Sin plantillas", serif: true },
+];
+
 const QUOTER_STARTERS: string[] = [
   "Ordenar mi negocio",
   "Hacer una página web",
@@ -2716,6 +2725,45 @@ function Metamorphosis3DStage({
 }
 
 // =============================================================================
+// BANDA TIPOGRÁFICA EDITORIAL INFINITA (100% GPU, PAUSA AL HOVER)
+// =============================================================================
+function EditorialMarquee() {
+  return (
+    <div
+      aria-label="Especialidades MoopCode"
+      className="editorial-marquee relative w-full overflow-hidden border-y border-[#13191B]/10 bg-[#F2F4F5]/60 py-4 sm:py-5 select-none"
+    >
+      <div className="editorial-marquee-track flex w-max items-center">
+        {[0, 1].map((dupIdx) => (
+          <div
+            key={dupIdx}
+            aria-hidden={dupIdx === 1}
+            className="flex shrink-0 items-center gap-8 sm:gap-12 pr-8 sm:pr-12"
+          >
+            {MARQUEE_ITEMS.map((item) => (
+              <React.Fragment key={`${dupIdx}-${item.text}`}>
+                <span
+                  className={
+                    item.serif
+                      ? "font-editorial-serif text-xl sm:text-2xl text-[#1B4D6E] whitespace-nowrap"
+                      : "font-display text-base sm:text-lg font-semibold text-[#13191B] tracking-[-0.02em] whitespace-nowrap"
+                  }
+                >
+                  {item.text}
+                </span>
+                <span aria-hidden="true" className="text-xs text-[#1E6F5C]/70">
+                  ·
+                </span>
+              </React.Fragment>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
 // SECCIÓN 3 DEL HOME: CAPACIDADES EDITORIALES ("TODO LO QUE PODEMOS PROGRAMAR")
 // =============================================================================
 function CapabilitiesEditorial({
@@ -2919,287 +2967,514 @@ function LiveShowcaseSection({
   reducedMotion: boolean;
   onOpenQuoter: () => void;
 }) {
+  const runwayRef = useRef<HTMLElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+
+  const [isDesktop, setIsDesktop] = useState<boolean>(false);
+  const [scrollP, setScrollP] = useState<number>(0);
+  const [maxShift, setMaxShift] = useState<number>(0);
+
+  const targetPRef = useRef<number>(0);
+  const currentPRef = useRef<number>(0);
+
+  useEffect(() => {
+    const check = () => setIsDesktop(window.innerWidth >= 1024);
+    const rafId = requestAnimationFrame(check);
+    window.addEventListener("resize", check, { passive: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", check);
+    };
+  }, []);
+
+  const useHorizontalPin = isDesktop && !reducedMotion;
+
+  useEffect(() => {
+    if (!useHorizontalPin) return;
+
+    const measure = () => {
+      if (!viewportRef.current || !trackRef.current) return;
+      const diff =
+        trackRef.current.scrollWidth - viewportRef.current.clientWidth;
+      setMaxShift(Math.max(0, diff));
+    };
+
+    const measureRaf = requestAnimationFrame(measure);
+    window.addEventListener("resize", measure, { passive: true });
+
+    const onScroll = () => {
+      const el = runwayRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = el.offsetHeight - window.innerHeight;
+      if (total <= 0) return;
+      targetPRef.current = clamp01(-rect.top / total);
+    };
+
+    let rafId = 0;
+    const loop = () => {
+      const diff = targetPRef.current - currentPRef.current;
+      if (Math.abs(diff) > 0.00025) {
+        currentPRef.current += diff * 0.1;
+        setScrollP(currentPRef.current);
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(measureRaf);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [useHorizontalPin]);
+
+  const effectiveScrollP = useHorizontalPin ? scrollP : 0;
+  const effectiveMaxShift = useHorizontalPin ? maxShift : 0;
+
+  const jumpToCard = (cardIdx: number) => {
+    if (!useHorizontalPin || !runwayRef.current) return;
+    const total = runwayRef.current.offsetHeight - window.innerHeight;
+    const targetP = cardIdx / 2;
+    window.scrollTo({
+      top: runwayRef.current.offsetTop + total * targetP,
+      behavior: "smooth",
+    });
+  };
+
+  const handleCtaMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (reducedMotion) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(hover: hover)").matches
+    )
+      return;
+    const el = ctaRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - (rect.left + rect.width / 2)) * 0.13;
+    const y = (e.clientY - (rect.top + rect.height / 2)) * 0.13;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
+
+  const handleCtaLeave = () => {
+    if (ctaRef.current) {
+      ctaRef.current.style.transform = "translate3d(0px, 0px, 0)";
+    }
+  };
+
+  const activeCardIdx =
+    effectiveScrollP < 0.34 ? 0 : effectiveScrollP < 0.67 ? 1 : 2;
+
+  const getPinCardStyle = (idx: number): React.CSSProperties | undefined => {
+    if (!useHorizontalPin) return undefined;
+    const dist = clamp01(Math.abs(effectiveScrollP * 2 - idx));
+    const scale = lerp(1, 0.94, dist);
+    const opacity = lerp(1, 0.72, dist);
+    return {
+      transform: `scale(${scale})`,
+      opacity,
+      willChange: "transform, opacity",
+    };
+  };
+
+  const showcaseCards = (
+    <>
+      {/* Ejemplo 1: Sistema de control a medida */}
+      <div
+        style={getPinCardStyle(0)}
+        className={
+          useHorizontalPin
+            ? "shrink-0 w-[520px] xl:w-[580px] transition-opacity duration-200"
+            : "snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto"
+        }
+      >
+        <TiltCard
+          reducedMotion={reducedMotion}
+          className="h-full bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs mb-4">
+              <span className="font-semibold text-[#1B4D6E]">
+                Sistema operativo
+              </span>
+              <span className="text-[#4A5559] tabular-nums">01</span>
+            </div>
+
+            <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs pb-2 border-b border-[#13191B]/10">
+                <span className="font-semibold text-[#13191B]">
+                  Panel diario
+                </span>
+                <span className="text-[#1E6F5C] font-semibold tabular-nums">
+                  Caja: Bs. 3,420
+                </span>
+              </div>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
+                  <span className="font-medium text-[#13191B]">
+                    Pedido #108 · Uniformes
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1E6F5C]">
+                    <span className="w-2 h-2 rounded-full bg-[#1E6F5C]" /> Listo
+                  </span>
+                </div>
+                <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
+                  <span className="font-medium text-[#13191B]">
+                    Pedido #109 · Repuesto
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1B4D6E]">
+                    <span className="w-2 h-2 rounded-full bg-[#1B4D6E]" /> En
+                    curso
+                  </span>
+                </div>
+                <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
+                  <span className="font-medium text-[#13191B]">
+                    Saldo pendiente
+                  </span>
+                  <span className="font-semibold text-[#13191B] tabular-nums">
+                    Bs. 650
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className="font-display text-lg font-semibold text-[#13191B]">
+              Control de pedidos y caja
+            </h3>
+            <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué necesitaban:{" "}
+                </dt>
+                <dd className="inline">
+                  Dejar de perder adelantos y tallas entre cuadernos y chats.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué construimos:{" "}
+                </dt>
+                <dd className="inline">
+                  Panel web de pedidos, caja con saldos y comprobantes PDF.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#1E6F5C]">
+                  Qué cambió:{" "}
+                </dt>
+                <dd className="inline">
+                  Cierre diario en 2 minutos y cero pedidos olvidados.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </TiltCard>
+      </div>
+
+      {/* Ejemplo 2: Web editorial con movimiento */}
+      <div
+        style={getPinCardStyle(1)}
+        className={
+          useHorizontalPin
+            ? "shrink-0 w-[520px] xl:w-[580px] transition-opacity duration-200"
+            : "snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto"
+        }
+      >
+        <TiltCard
+          reducedMotion={reducedMotion}
+          className="h-full bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs mb-4">
+              <span className="font-semibold text-[#1E6F5C]">
+                Web y presencia
+              </span>
+              <span className="text-[#4A5559] tabular-nums">02</span>
+            </div>
+
+            <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between text-[11px] pb-2 border-b border-[#1E6F5C]/35">
+                <span className="font-semibold text-[#13191B]">
+                  estudio-sur.com
+                </span>
+                <span className="text-[#1E6F5C] font-medium">Lanzamiento</span>
+              </div>
+              <div className="py-1">
+                <div className="font-display text-base font-semibold text-[#13191B] leading-tight">
+                  Arquitectura con{" "}
+                  <em className="font-editorial-serif text-[#1B4D6E]">
+                    identidad
+                  </em>
+                </div>
+                <svg
+                  viewBox="0 0 260 66"
+                  fill="none"
+                  className="w-full h-16 mt-2"
+                >
+                  <path
+                    d="M6 52 C 55 12, 115 62, 165 24 C 198 4, 232 34, 254 14"
+                    stroke="#1E6F5C"
+                    strokeWidth="1.75"
+                    className="showcase-curve"
+                  />
+                  <circle cx="165" cy="24" r="3.5" fill="#1B4D6E" />
+                  <circle cx="254" cy="14" r="3.5" fill="#1E6F5C" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className="font-display text-lg font-semibold text-[#13191B]">
+              Landing de marca y agenda
+            </h3>
+            <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué necesitaban:{" "}
+                </dt>
+                <dd className="inline">
+                  Explicar sus servicios sin depender de PDFs pesados por chat.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué construimos:{" "}
+                </dt>
+                <dd className="inline">
+                  Web editorial rápida con catálogo claro y contacto directo.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#1E6F5C]">
+                  Qué cambió:{" "}
+                </dt>
+                <dd className="inline">
+                  Clientes mejor informados que llegan listos para cotizar.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </TiltCard>
+      </div>
+
+      {/* Ejemplo 3: Idea creativa / App personal */}
+      <div
+        style={getPinCardStyle(2)}
+        className={
+          useHorizontalPin
+            ? "shrink-0 w-[520px] xl:w-[580px] transition-opacity duration-200"
+            : "snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto"
+        }
+      >
+        <TiltCard
+          reducedMotion={reducedMotion}
+          className="h-full bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs mb-4">
+              <span className="font-semibold text-[#832158]">
+                Proyecto a medida
+              </span>
+              <span className="text-[#4A5559] tabular-nums">03</span>
+            </div>
+
+            <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 relative overflow-hidden min-h-[146px] flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[11px] text-[#4A5559]">
+                <span className="font-semibold text-[#13191B]">
+                  Portal interactivo
+                </span>
+                <span className="text-[#832158] font-medium tabular-nums">
+                  12 capítulos
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 my-2">
+                <div className="bg-[#F2F4F5] border border-[#13191B]/10 rounded-lg p-2.5 -rotate-2 shadow-xs">
+                  <div className="h-8 rounded bg-[#1B4D6E]/12 mb-1.5" />
+                  <span className="text-[10px] font-medium text-[#13191B] block">
+                    Módulo propio
+                  </span>
+                </div>
+                <div className="bg-[#F2F4F5] border border-[#832158]/25 rounded-lg p-2.5 rotate-2 shadow-xs">
+                  <div className="h-8 rounded bg-[#1E6F5C]/14 mb-1.5" />
+                  <span className="text-[10px] font-medium text-[#13191B] block">
+                    Flujo en móvil
+                  </span>
+                </div>
+              </div>
+              <div className="text-[10px] text-[#4A5559]">
+                Enlace privado · Hecho desde cero
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className="font-display text-lg font-semibold text-[#13191B]">
+              Herramienta o experiencia propia
+            </h3>
+            <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué necesitaban:{" "}
+                </dt>
+                <dd className="inline">
+                  Una idea única que ninguna app comercial resolvía bien.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#13191B]">
+                  Qué construimos:{" "}
+                </dt>
+                <dd className="inline">
+                  Primera versión funcional en móvil y PC con enlace privado.
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#1E6F5C]">
+                  Qué cambió:{" "}
+                </dt>
+                <dd className="inline">
+                  De un borrador en notas a un producto real listo para usar.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </TiltCard>
+      </div>
+    </>
+  );
+
   return (
     <section
       id="ejemplos"
-      className="relative py-20 sm:py-28 px-4 sm:px-8 lg:px-12 border-t border-[#13191B]/10"
+      ref={runwayRef}
+      className="relative border-t border-[#13191B]/10"
+      style={useHorizontalPin ? { height: "calc(100svh + 1500px)" } : undefined}
     >
-      <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-semibold text-[#1B4D6E] block">
-              Ejemplos reales
-            </span>
-            <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
-              Cómo se ven estas soluciones{" "}
-              <em className="font-editorial-serif text-[#1E6F5C]">
-                en la práctica.
-              </em>
-            </h2>
+      <div
+        className={
+          useHorizontalPin
+            ? "sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-24 pb-10 px-4 sm:px-8 lg:px-12"
+            : "py-20 sm:py-28 px-4 sm:px-8 lg:px-12"
+        }
+      >
+        {/* Encabezado + indicador minimalista 01 / 02 / 03 */}
+        <div className="max-w-7xl w-full mx-auto">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-6 lg:mb-8">
+            <div className="space-y-2 max-w-2xl">
+              <span className="text-xs font-semibold text-[#1B4D6E] block">
+                Ejemplos reales
+              </span>
+              <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
+                Cómo se ven estas soluciones{" "}
+                <em className="font-editorial-serif text-[#1E6F5C]">
+                  en la práctica.
+                </em>
+              </h2>
+            </div>
+
+            <div className="flex flex-col items-start lg:items-end gap-3">
+              <p className="text-sm sm:text-base text-[#4A5559] max-w-md lg:text-right leading-relaxed">
+                Cada proyecto nace de un cuello de botella real: menos tiempo
+                perdido en tareas repetitivas y más claridad para decidir.
+              </p>
+
+              {/* Indicador 01 / 02 / 03 + línea de progreso scaleX (Desktop pinned) */}
+              {useHorizontalPin && (
+                <div className="flex items-center gap-4 pt-1">
+                  <div className="flex items-center gap-1 text-xs font-medium tabular-nums">
+                    {(["01", "02", "03"] as const).map((code, idx) => (
+                      <React.Fragment key={code}>
+                        <button
+                          type="button"
+                          onClick={() => jumpToCard(idx)}
+                          className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-md transition-colors cursor-pointer ${
+                            activeCardIdx === idx
+                              ? idx === 2
+                                ? "text-[#832158] font-bold bg-[#832158]/8"
+                                : idx === 1
+                                ? "text-[#1E6F5C] font-bold bg-[#1E6F5C]/8"
+                                : "text-[#1B4D6E] font-bold bg-[#1B4D6E]/8"
+                              : "text-[#4A5559]/60 hover:text-[#13191B]"
+                          }`}
+                        >
+                          {code}
+                        </button>
+                        {idx < 2 && (
+                          <span className="text-[#13191B]/20">/</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                  <div className="w-28 h-[2px] bg-[#13191B]/12 overflow-hidden">
+                    <div
+                      className="h-full origin-left"
+                      style={{
+                        background:
+                          "linear-gradient(90deg, #1B4D6E 0%, #1E6F5C 100%)",
+                        transform: `scaleX(${Math.max(0.06, effectiveScrollP)})`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-          <p className="text-sm sm:text-base text-[#4A5559] max-w-md leading-relaxed">
-            Cada proyecto nace de un cuello de botella real: menos tiempo
-            perdido en tareas repetitivas y más claridad para decidir.
+        </div>
+
+        {/* Pista horizontal en desktop (translate3d GPU) / Carrusel táctil en móvil */}
+        <div className="max-w-7xl w-full mx-auto my-auto">
+          {useHorizontalPin ? (
+            <div ref={viewportRef} className="w-full overflow-hidden py-3">
+              <div
+                ref={trackRef}
+                className="flex items-stretch gap-7 pr-8"
+                style={{
+                  transform: `translate3d(${
+                    -effectiveScrollP * effectiveMaxShift
+                  }px, 0, 0)`,
+                  willChange: "transform",
+                }}
+              >
+                {showcaseCards}
+              </div>
+            </div>
+          ) : (
+            <div className="flex lg:grid lg:grid-cols-3 gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-4 lg:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-hide">
+              {showcaseCards}
+            </div>
+          )}
+
+          <p className="lg:hidden text-[11px] text-[#4A5559] mt-2 text-center">
+            Desliza horizontalmente para ver los 3 ejemplos →
           </p>
         </div>
 
-        {/* Carrusel horizontal táctil en móvil / Grid 3 columnas con tilt 3D en desktop */}
-        <div className="flex lg:grid lg:grid-cols-3 gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-4 lg:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-hide">
-          {/* Ejemplo 1: Sistema de control a medida */}
-          <TiltCard
-            reducedMotion={reducedMotion}
-            className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
-          >
-            <div>
-              <div className="flex items-center justify-between text-xs mb-4">
-                <span className="font-semibold text-[#1B4D6E]">
-                  Sistema operativo
-                </span>
-                <span className="text-[#4A5559] tabular-nums">01</span>
-              </div>
-
-              <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-[#13191B]/10">
-                  <span className="font-semibold text-[#13191B]">
-                    Panel diario
-                  </span>
-                  <span className="text-[#1E6F5C] font-semibold tabular-nums">
-                    Caja: Bs. 3,420
-                  </span>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
-                    <span className="font-medium text-[#13191B]">
-                      Pedido #108 · Uniformes
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1E6F5C]">
-                      <span className="w-2 h-2 rounded-full bg-[#1E6F5C]" />{" "}
-                      Listo
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
-                    <span className="font-medium text-[#13191B]">
-                      Pedido #109 · Repuesto
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1B4D6E]">
-                      <span className="w-2 h-2 rounded-full bg-[#1B4D6E]" /> En
-                      curso
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between bg-[#F2F4F5] px-3 py-2 rounded-lg border border-[#13191B]/8">
-                    <span className="font-medium text-[#13191B]">
-                      Saldo pendiente
-                    </span>
-                    <span className="font-semibold text-[#13191B] tabular-nums">
-                      Bs. 650
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <h3 className="font-display text-lg font-semibold text-[#13191B]">
-                Control de pedidos y caja
-              </h3>
-              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué necesitaban:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Dejar de perder adelantos y tallas entre cuadernos y chats.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué construimos:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Panel web de pedidos, caja con saldos y comprobantes PDF.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#1E6F5C]">
-                    Qué cambió:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Cierre diario en 2 minutos y cero pedidos olvidados.
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </TiltCard>
-
-          {/* Ejemplo 2: Web editorial con movimiento */}
-          <TiltCard
-            reducedMotion={reducedMotion}
-            className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
-          >
-            <div>
-              <div className="flex items-center justify-between text-xs mb-4">
-                <span className="font-semibold text-[#1E6F5C]">
-                  Web y presencia
-                </span>
-                <span className="text-[#4A5559] tabular-nums">02</span>
-              </div>
-
-              <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between text-[11px] pb-2 border-b border-[#1E6F5C]/35">
-                  <span className="font-semibold text-[#13191B]">
-                    estudio-sur.com
-                  </span>
-                  <span className="text-[#1E6F5C] font-medium">
-                    Lanzamiento
-                  </span>
-                </div>
-                <div className="py-1">
-                  <div className="font-display text-base font-semibold text-[#13191B] leading-tight">
-                    Arquitectura con{" "}
-                    <em className="font-editorial-serif text-[#1B4D6E]">
-                      identidad
-                    </em>
-                  </div>
-                  <svg
-                    viewBox="0 0 260 66"
-                    fill="none"
-                    className="w-full h-16 mt-2"
-                  >
-                    <path
-                      d="M6 52 C 55 12, 115 62, 165 24 C 198 4, 232 34, 254 14"
-                      stroke="#1E6F5C"
-                      strokeWidth="1.75"
-                      className="showcase-curve"
-                    />
-                    <circle cx="165" cy="24" r="3.5" fill="#1B4D6E" />
-                    <circle cx="254" cy="14" r="3.5" fill="#1E6F5C" />
-                  </svg>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <h3 className="font-display text-lg font-semibold text-[#13191B]">
-                Landing de marca y agenda
-              </h3>
-              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué necesitaban:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Explicar sus servicios sin depender de PDFs pesados por
-                    chat.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué construimos:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Web editorial rápida con catálogo claro y contacto directo.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#1E6F5C]">
-                    Qué cambió:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Clientes mejor informados que llegan listos para cotizar.
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </TiltCard>
-
-          {/* Ejemplo 3: Idea creativa / App personal */}
-          <TiltCard
-            reducedMotion={reducedMotion}
-            className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
-          >
-            <div>
-              <div className="flex items-center justify-between text-xs mb-4">
-                <span className="font-semibold text-[#832158]">
-                  Proyecto a medida
-                </span>
-                <span className="text-[#4A5559] tabular-nums">03</span>
-              </div>
-
-              <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 relative overflow-hidden min-h-[146px] flex flex-col justify-between">
-                <div className="flex items-center justify-between text-[11px] text-[#4A5559]">
-                  <span className="font-semibold text-[#13191B]">
-                    Portal interactivo
-                  </span>
-                  <span className="text-[#832158] font-medium tabular-nums">
-                    12 capítulos
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 my-2">
-                  <div className="bg-[#F2F4F5] border border-[#13191B]/10 rounded-lg p-2.5 -rotate-2 shadow-xs">
-                    <div className="h-8 rounded bg-[#1B4D6E]/12 mb-1.5" />
-                    <span className="text-[10px] font-medium text-[#13191B] block">
-                      Módulo propio
-                    </span>
-                  </div>
-                  <div className="bg-[#F2F4F5] border border-[#832158]/25 rounded-lg p-2.5 rotate-2 shadow-xs">
-                    <div className="h-8 rounded bg-[#1E6F5C]/14 mb-1.5" />
-                    <span className="text-[10px] font-medium text-[#13191B] block">
-                      Flujo en móvil
-                    </span>
-                  </div>
-                </div>
-                <div className="text-[10px] text-[#4A5559]">
-                  Enlace privado · Hecho desde cero
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <h3 className="font-display text-lg font-semibold text-[#13191B]">
-                Herramienta o experiencia propia
-              </h3>
-              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué necesitaban:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Una idea única que ninguna app comercial resolvía bien.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#13191B]">
-                    Qué construimos:{" "}
-                  </dt>
-                  <dd className="inline">
-                    Primera versión funcional en móvil y PC con enlace privado.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold text-[#1E6F5C]">
-                    Qué cambió:{" "}
-                  </dt>
-                  <dd className="inline">
-                    De un borrador en notas a un producto real listo para usar.
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </TiltCard>
-        </div>
-
-        <p className="lg:hidden text-[11px] text-[#4A5559] mt-2 text-center">
-          Desliza horizontalmente para ver los 3 ejemplos →
-        </p>
-
-        <div className="mt-10 flex justify-center lg:justify-start">
+        <div className="max-w-7xl w-full mx-auto mt-8 lg:mt-4 flex justify-center lg:justify-between items-center">
           <button
+            ref={ctaRef}
             type="button"
             onClick={onOpenQuoter}
-            className="min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+            onMouseMove={handleCtaMove}
+            onMouseLeave={handleCtaLeave}
+            className="cta-magnetic min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
           >
             Cotizar algo similar →
           </button>
+          {useHorizontalPin && (
+            <span className="text-xs text-[#4A5559]">
+              Sigue bajando para recorrer los 3 casos →
+            </span>
+          )}
         </div>
       </div>
     </section>
@@ -3365,7 +3640,75 @@ function ProcessTimelineSection({
 // =============================================================================
 // SECCIÓN 6 DEL HOME: PUENTE COTIZADOR + CONTACTO HUMANO (60% / 40%)
 // =============================================================================
-function QuoterBridgeSection({ onOpenQuoter }: { onOpenQuoter: () => void }) {
+interface BridgeTierCard {
+  id: string;
+  name: string;
+  subtitle: string;
+  accent: string;
+  barScale: number;
+  barHoverScale: number;
+  featured?: boolean;
+}
+
+const BRIDGE_TIERS: BridgeTierCard[] = [
+  {
+    id: "basica",
+    name: "Básica",
+    subtitle: "Lo indispensable",
+    accent: "#1E6F5C",
+    barScale: 0.42,
+    barHoverScale: 0.54,
+  },
+  {
+    id: "recomendada",
+    name: "Recomendada",
+    subtitle: "Equilibrio ideal",
+    accent: "#832158",
+    barScale: 0.74,
+    barHoverScale: 0.86,
+    featured: true,
+  },
+  {
+    id: "completa",
+    name: "Completa",
+    subtitle: "Alcance total",
+    accent: "#1B4D6E",
+    barScale: 1,
+    barHoverScale: 1,
+  },
+];
+
+function QuoterBridgeSection({
+  reducedMotion,
+  onOpenQuoter,
+}: {
+  reducedMotion: boolean;
+  onOpenQuoter: () => void;
+}) {
+  const fanRef = useRef<HTMLDivElement>(null);
+  const [fanRevealed, setFanRevealed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const el = fanRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setFanRevealed(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.25 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [reducedMotion]);
+
+  const isFanRevealed = reducedMotion || fanRevealed;
+
   return (
     <section
       id="puente-cotizador"
@@ -3471,14 +3814,68 @@ function QuoterBridgeSection({ onOpenQuoter }: { onOpenQuoter: () => void }) {
             </div>
           </div>
 
-          <div>
-            <button
-              type="button"
-              onClick={onOpenQuoter}
-              className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+          <div className="space-y-5">
+            {/* Abanico interactivo de 3 niveles de propuesta (100% GPU) */}
+            <div
+              ref={fanRef}
+              className={`quoter-fan-grid grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 ${
+                isFanRevealed ? "is-revealed" : ""
+              }`}
+              aria-label="Niveles de propuesta: Básica, Recomendada y Completa"
             >
-              Abrir cotizador interactivo →
-            </button>
+              {BRIDGE_TIERS.map((tier, idx) => {
+                const cardVars: React.CSSProperties & {
+                  "--card-accent": string;
+                  "--bar-scale": number;
+                  "--bar-hover-scale": number;
+                } = {
+                  "--card-accent": tier.accent,
+                  "--bar-scale": tier.barScale,
+                  "--bar-hover-scale": tier.barHoverScale,
+                };
+
+                return (
+                  <div
+                    key={tier.id}
+                    style={cardVars}
+                    className={`quoter-fan-card quoter-fan-card--${idx} rounded-tl-[18px] rounded-tr-[5px] rounded-br-[18px] rounded-bl-[5px] p-3.5 sm:p-4 border ${
+                      tier.featured
+                        ? "bg-[#832158]/[0.04] border-[#832158]/30"
+                        : "bg-[#E6E8E9]/55 border-[#13191B]/12"
+                    }`}
+                  >
+                    <div
+                      className="font-display text-sm font-semibold leading-tight"
+                      style={{ color: tier.featured ? "#832158" : "#13191B" }}
+                    >
+                      {tier.name}
+                    </div>
+                    <p className="text-xs text-[#4A5559] mt-0.5 leading-snug">
+                      {tier.subtitle}
+                    </p>
+                    <div
+                      aria-hidden="true"
+                      className="mt-3 h-[3px] w-full rounded-full bg-[#13191B]/10 overflow-hidden"
+                    >
+                      <div
+                        className="quoter-fan-bar h-full w-full rounded-full"
+                        style={{ backgroundColor: tier.accent }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={onOpenQuoter}
+                className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+              >
+                Abrir cotizador interactivo →
+              </button>
+            </div>
           </div>
         </div>
 
@@ -3523,10 +3920,35 @@ function QuoterBridgeSection({ onOpenQuoter }: { onOpenQuoter: () => void }) {
 // SECCIÓN 7 DEL HOME: CIERRE CONVERSACIONAL + FOOTER DE 3 COLUMNAS
 // =============================================================================
 function ConversationalClosing({
+  reducedMotion,
   onOpenQuoter,
 }: {
+  reducedMotion: boolean;
   onOpenQuoter: () => void;
 }) {
+  const waBtnRef = useRef<HTMLAnchorElement>(null);
+
+  const handleWaMove = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (reducedMotion) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(hover: hover)").matches
+    )
+      return;
+    const el = waBtnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - (rect.left + rect.width / 2)) * 0.13;
+    const y = (e.clientY - (rect.top + rect.height / 2)) * 0.13;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
+
+  const handleWaLeave = () => {
+    if (waBtnRef.current) {
+      waBtnRef.current.style.transform = "translate3d(0px, 0px, 0)";
+    }
+  };
+
   return (
     <section
       id="contacto"
@@ -3548,10 +3970,13 @@ function ConversationalClosing({
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
           <a
+            ref={waBtnRef}
             href={WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#832158] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:opacity-95 transition-opacity tabular-nums"
+            onMouseMove={handleWaMove}
+            onMouseLeave={handleWaLeave}
+            className="cta-magnetic w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#832158] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:opacity-95 tabular-nums"
           >
             Escribir por WhatsApp ({WHATSAPP_NUMBER_DISPLAY})
           </a>
@@ -3838,6 +4263,71 @@ export default function MoopCodePublicLanding({
           transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
           will-change: transform;
         }
+        @keyframes editorialMarquee {
+          from { transform: translate3d(0, 0, 0); }
+          to { transform: translate3d(-50%, 0, 0); }
+        }
+        .editorial-marquee-track {
+          animation: editorialMarquee 34s linear infinite;
+          will-change: transform;
+        }
+        @media (hover: hover) {
+          .editorial-marquee:hover .editorial-marquee-track {
+            animation-play-state: paused;
+          }
+        }
+        .quoter-fan-card {
+          opacity: 0;
+          will-change: transform, opacity;
+          transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease, border-color 0.25s ease;
+        }
+        .quoter-fan-card--0 {
+          transform: translate3d(38%, 10px, 0) rotate(-4deg) scale(0.96);
+          transition-delay: 0ms;
+        }
+        .quoter-fan-card--1 {
+          transform: translate3d(0, 14px, 0) scale(0.96);
+          transition-delay: 70ms;
+        }
+        .quoter-fan-card--2 {
+          transform: translate3d(-38%, 10px, 0) rotate(4deg) scale(0.96);
+          transition-delay: 140ms;
+        }
+        @media (max-width: 639px) {
+          .quoter-fan-card--0,
+          .quoter-fan-card--1,
+          .quoter-fan-card--2 {
+            transform: translate3d(0, 16px, 0) scale(0.98);
+          }
+        }
+        .quoter-fan-grid.is-revealed .quoter-fan-card {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+        }
+        .quoter-fan-bar {
+          transform-origin: left center;
+          transform: scaleX(0);
+          will-change: transform;
+          transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.16s;
+        }
+        .quoter-fan-grid.is-revealed .quoter-fan-bar {
+          transform: scaleX(var(--bar-scale));
+        }
+        @media (hover: hover) {
+          .quoter-fan-grid.is-revealed:has(.quoter-fan-card:hover) .quoter-fan-card:not(:hover) {
+            opacity: 0.78;
+            transition-delay: 0ms;
+          }
+          .quoter-fan-grid.is-revealed .quoter-fan-card:hover {
+            transform: translate3d(0, -4px, 0);
+            border-color: var(--card-accent);
+            transition-delay: 0ms;
+          }
+          .quoter-fan-grid.is-revealed .quoter-fan-card:hover .quoter-fan-bar {
+            transform: scaleX(var(--bar-hover-scale));
+            transition-delay: 0ms;
+          }
+        }
         .scrollbar-hide::-webkit-scrollbar {
           display: none;
         }
@@ -3846,13 +4336,20 @@ export default function MoopCodePublicLanding({
           scrollbar-width: none;
         }
         @media (prefers-reduced-motion: reduce) {
-          .hero-line, .hero-fade, .hero-node, .tilt-card, .menu-overlay, .quoter-overlay, .section-ticker-track {
+          .hero-line, .hero-fade, .hero-node, .tilt-card, .menu-overlay, .quoter-overlay, .section-ticker-track, .quoter-fan-card, .quoter-fan-bar {
             transition: none !important;
           }
-          .hero-line, .hero-fade, .hero-node {
+          .editorial-marquee-track {
+            animation: none !important;
+            transform: none !important;
+          }
+          .hero-line, .hero-fade, .hero-node, .quoter-fan-card {
             opacity: 1 !important;
             transform: none !important;
             clip-path: none !important;
+          }
+          .quoter-fan-bar {
+            transform: scaleX(var(--bar-scale)) !important;
           }
         }
       `}</style>
@@ -3909,6 +4406,7 @@ export default function MoopCodePublicLanding({
             isMobile={isMobile}
             runwayRef={runwayRef}
           />
+          <EditorialMarquee />
           <CapabilitiesEditorial
             reducedMotion={reducedMotion}
             onOpenQuoter={() => setQuoterOpen(true)}
@@ -3918,8 +4416,14 @@ export default function MoopCodePublicLanding({
             onOpenQuoter={() => setQuoterOpen(true)}
           />
           <ProcessTimelineSection reducedMotion={reducedMotion} />
-          <QuoterBridgeSection onOpenQuoter={() => setQuoterOpen(true)} />
-          <ConversationalClosing onOpenQuoter={() => setQuoterOpen(true)} />
+          <QuoterBridgeSection
+            reducedMotion={reducedMotion}
+            onOpenQuoter={() => setQuoterOpen(true)}
+          />
+          <ConversationalClosing
+            reducedMotion={reducedMotion}
+            onOpenQuoter={() => setQuoterOpen(true)}
+          />
         </main>
 
         <CotizadorView
