@@ -1910,13 +1910,13 @@ function HeroEditorial({
   return (
     <section
       id="inicio"
-      className={`relative min-h-[100svh] flex items-center pt-28 pb-16 px-4 sm:px-8 lg:px-12 ${
+      className={`relative min-h-[100svh] flex items-center pt-24 pb-28 md:pt-28 md:pb-16 px-4 sm:px-8 lg:px-12 ${
         isReady ? "hero-ready" : ""
       }`}
     >
-      <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
+      <div className="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Columna Izquierda (60%) — Tipografía protagonista */}
-        <div className="lg:col-span-7 space-y-6 sm:space-y-7">
+        <div className="lg:col-span-7 space-y-5 sm:space-y-7">
           <div className="hero-fade inline-block text-xs font-medium text-[#4A5559] pb-2 border-b border-[#13191B]/12">
             Estudio de software a medida · Web · Automatizaciones
           </div>
@@ -3158,6 +3158,9 @@ function LiveShowcaseSection({
           </div>
 
           <div className="space-y-2.5">
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#1E6F5C]/10 border border-[#1E6F5C]/20 text-[11px] font-semibold text-[#1E6F5C] tabular-nums">
+              Cierre diario en ~2 min · 100% digital
+            </div>
             <h3 className="font-display text-lg font-semibold text-[#13191B]">
               Control de pedidos y caja
             </h3>
@@ -3245,6 +3248,9 @@ function LiveShowcaseSection({
           </div>
 
           <div className="space-y-2.5">
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#1B4D6E]/10 border border-[#1B4D6E]/20 text-[11px] font-semibold text-[#1B4D6E] tabular-nums">
+              Carga optimizada · Contacto en 1 clic
+            </div>
             <h3 className="font-display text-lg font-semibold text-[#13191B]">
               Landing de marca y agenda
             </h3>
@@ -3329,6 +3335,9 @@ function LiveShowcaseSection({
           </div>
 
           <div className="space-y-2.5">
+            <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#832158]/10 border border-[#832158]/20 text-[11px] font-semibold text-[#832158] tabular-nums">
+              De borrador a enlace privado en días
+            </div>
             <h3 className="font-display text-lg font-semibold text-[#13191B]">
               Herramienta o experiencia propia
             </h3>
@@ -3642,6 +3651,12 @@ function ProcessTimelineSection({
               );
             })}
           </div>
+
+          <p className="mt-6 pt-4 border-t border-[#13191B]/10 text-xs sm:text-sm text-[#4A5559] leading-relaxed">
+            Tu código, dominio y datos son tuyos desde el día uno. Puedes
+            alojarlo en tu propio servidor o dejarlo en nuestro hosting
+            gestionado con respaldos y soporte opcional.
+          </p>
         </div>
       </div>
     </section>
@@ -3878,7 +3893,7 @@ function QuoterBridgeSection({
               })}
             </div>
 
-            <div>
+            <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={onOpenQuoter}
@@ -3886,6 +3901,10 @@ function QuoterBridgeSection({
               >
                 Abrir cotizador interactivo →
               </button>
+              <p className="text-[11px] text-[#4A5559] leading-relaxed">
+                Tu código, dominio y datos son siempre tuyos · Hosting propio o
+                gestionado opcional con respaldos.
+              </p>
             </div>
           </div>
         </div>
