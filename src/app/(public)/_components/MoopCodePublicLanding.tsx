@@ -126,19 +126,16 @@ interface CapabilityItem {
   accentTag: string;
 }
 
-interface FaqItem {
+interface TickerSectionItem {
   id: string;
-  question: string;
-  answer: string;
+  shortLabel: string;
 }
 
-interface NavSectionItem {
-  id: string;
+interface OverlayNavItem {
   number: string;
   label: string;
-  shortLabel: string;
-  previewTitle: string;
-  previewDesc: string;
+  targetId?: string;
+  opensQuoter?: boolean;
   accent: string;
 }
 
@@ -146,57 +143,52 @@ export interface MoopCodeLandingProps {
   onSendMessage?: (payload: QuoterRequestPayload) => Promise<QuoterReply | null>;
 }
 
-const NAV_SECTIONS: NavSectionItem[] = [
+const WHATSAPP_NUMBER_DISPLAY = "+591 75857759";
+const WHATSAPP_URL =
+  "https://wa.me/59175857759?text=Hola,%20tengo%20una%20idea%20%2F%20proyecto%20y%20me%20gustar%C3%ADa%20consultar";
+
+const TICKER_SECTIONS: TickerSectionItem[] = [
+  { id: "inicio", shortLabel: "Inicio" },
+  { id: "mundos", shortLabel: "Transformación" },
+  { id: "capacidades", shortLabel: "Qué programamos" },
+  { id: "ejemplos", shortLabel: "Ejemplos" },
+  { id: "proceso", shortLabel: "Cómo trabajamos" },
+  { id: "puente-cotizador", shortLabel: "Cotizar" },
+  { id: "contacto", shortLabel: "Contacto" },
+];
+
+const OVERLAY_NAV_ITEMS: OverlayNavItem[] = [
   {
-    id: "inicio",
     number: "01",
-    label: "Inicio",
-    shortLabel: "Inicio",
-    previewTitle: "Arquitectura abierta",
-    previewDesc:
-      "Software a medida, páginas web editoriales e ideas personales hechas código.",
+    label: "Qué programamos",
+    targetId: "capacidades",
     accent: "#1B4D6E",
   },
   {
-    id: "mundos",
     number: "02",
-    label: "Los 3 Mundos",
-    shortLabel: "01 · Mundos",
-    previewTitle: "Scrollytelling 3D",
-    previewDesc:
-      "Del caos en papel a sistemas de control, webs propias y proyectos creativos.",
+    label: "Ejemplos",
+    targetId: "ejemplos",
     accent: "#1E6F5C",
   },
   {
-    id: "ejemplos",
     number: "03",
-    label: "Ejemplos en vivo",
-    shortLabel: "Ejemplos",
-    previewTitle: "Vitrina interactiva",
-    previewDesc:
-      "Mockups reales de control de caja, landings con ritmo y apps personales.",
+    label: "Cómo trabajamos",
+    targetId: "proceso",
     accent: "#1B4D6E",
   },
   {
-    id: "proceso",
     number: "04",
-    label: "Cómo trabajamos",
-    shortLabel: "Proceso",
-    previewTitle: "4 etapas claras",
-    previewDesc:
-      "Desde conversar tu idea hasta el prototipo vivo, desarrollo y respaldo.",
-    accent: "#1E6F5C",
-  },
-  {
-    id: "preguntas",
-    number: "05",
-    label: "Preguntas frecuentes",
-    shortLabel: "Preguntas",
-    previewTitle: "Dudas comunes",
-    previewDesc:
-      "Tiempos reales, propiedad del código, proyectos creativos y soporte.",
+    label: "Cotizar proyecto",
+    opensQuoter: true,
     accent: "#832158",
   },
+];
+
+const METAMORPHOSIS_STEPS = [
+  "Idea suelta",
+  "Estructura clara",
+  "Interfaz a medida",
+  "Sistema en marcha",
 ];
 
 const QUOTER_STARTERS: string[] = [
@@ -309,113 +301,85 @@ const BUSINESS_CARDS: ChaosCardPose[] = [
 const PROCESS_STAGES: ProcessStage[] = [
   {
     number: "01",
-    title: "Conversamos tu idea",
+    title: "Conversación y aterrizaje",
     summary:
-      "Escuchamos qué quieres ordenar o construir sin formularios eternos ni palabras técnicas innecesarias.",
-    deliverable: "Alcance claro y presupuesto",
+      "Escuchamos tu necesidad en lenguaje claro para definir el problema real y el mejor punto de partida.",
+    deliverable: "Diagnóstico claro",
   },
   {
     number: "02",
-    title: "Prototipo vivo",
+    title: "Alcance y presupuesto cerrados",
     summary:
-      "Antes de escribir la lógica final, ves y pruebas las pantallas reales en tu computadora o celular.",
-    deliverable: "Vista interactiva navegable",
+      "Detallamos cada módulo, su costo exacto y tiempos de entrega antes de escribir la primera línea de código.",
+    deliverable: "Propuesta modular",
   },
   {
     number: "03",
-    title: "Desarrollo a medida",
+    title: "Construcción con vistas previas",
     summary:
-      "Programamos cada módulo con código limpio, base de datos privada y entregas parciales verificables.",
-    deliverable: "Sistema funcional por fases",
+      "Avanzamos por entregas verificables para que pruebes las pantallas reales en computadora y celular.",
+    deliverable: "Avances en vivo",
   },
   {
     number: "04",
-    title: "Entrega y respaldo",
+    title: "Entrega y acompañamiento",
     summary:
-      "Publicamos en línea, capacitamos a tu equipo y dejamos 3 meses de garantía directa sobre lo entregado.",
-    deliverable: "Despliegue + garantía 3 meses",
+      "Publicamos tu herramienta en línea, capacitamos a tu equipo y respaldamos la puesta en marcha.",
+    deliverable: "Sistema bajo tu control",
   },
 ];
 
 const CAPABILITIES: CapabilityItem[] = [
   {
     code: "01",
-    title: "Sistemas de control y gestión",
+    title: "Páginas web y presencia digital",
     detail:
-      "Plataformas privadas para llevar pedidos, inventario, caja, clientes y reportes diarios sin depender de planillas frágiles.",
+      "Sitios diseñados a medida para comunicar con claridad, cargar al instante y convertir visitas en conversaciones reales.",
     examples: [
-      "Pedidos y entregas",
-      "Control de caja",
-      "Inventario",
-      "Roles de equipo",
+      "Landings enfocadas en conversión",
+      "Sitios corporativos multipágina",
+      "Webs autoadministrables",
+      "Formularios y agendas conectadas",
     ],
-    accentTag: "Negocios",
+    accentTag: "Presencia digital",
   },
   {
     code: "02",
-    title: "Páginas web y lanzamientos",
+    title: "Sistemas operativos de negocio",
     detail:
-      "Sitios editoriales, portafolios y landings con identidad propia, carga instantánea y animaciones cuidadas.",
+      "Herramientas privadas para ordenar la operación diaria de tu equipo sin depender de cuadernos ni hojas de cálculo frágiles.",
     examples: [
-      "Web editorial",
-      "Landing de marca",
-      "Catálogo en línea",
-      "SEO técnico",
+      "Inventarios, insumos y producción",
+      "Pedidos, rutas y despachos",
+      "Caja, ventas y cuentas por cobrar",
+      "Paneles gerenciales y roles",
     ],
-    accentTag: "Presencia web",
+    accentTag: "Operación diaria",
   },
   {
     code: "03",
-    title: "Ideas creativas y personales",
+    title: "Automatizaciones e integraciones",
     detail:
-      "No todo tiene que ser un ERP. Construimos apps personales, scrapbooks animados, regalos digitales y herramientas únicas.",
+      "Conectamos tus procesos repetitivos para que los avisos, reportes y respuestas ocurran solos y sin errores manuales.",
     examples: [
-      "Apps personales",
-      "Scrapbooks vivos",
-      "Regalos digitales",
-      "Mini-juegos web",
+      "Flujos con WhatsApp",
+      "Asistentes útiles con IA",
+      "Reportes y exportaciones automáticas",
+      "Conexión entre plataformas",
     ],
-    accentTag: "Fuera de molde",
+    accentTag: "Ahorro de tiempo",
   },
   {
     code: "04",
-    title: "Integraciones e IA aplicada",
+    title: "Ideas propias y proyectos a medida",
     detail:
-      "Conectamos asistentes útiles, generación automática de PDFs y flujos con WhatsApp que ahorran horas cada semana.",
+      "Construimos software desde cero para proyectos que no caben en una plantilla estándar ni existen listos en el mercado.",
     examples: [
-      "Asistentes IA",
-      "Flujos WhatsApp",
-      "PDFs automáticos",
-      "Automatizaciones",
+      "Aplicaciones y portales desde cero",
+      "Primeras versiones funcionales MVP",
+      "Experiencias interactivas y herramientas propias",
     ],
-    accentTag: "Automatización",
-  },
-];
-
-const FAQ_ITEMS: FaqItem[] = [
-  {
-    id: "faq-1",
-    question: "¿Necesito saber de tecnología para pedir un proyecto?",
-    answer:
-      "Para nada. Solo cuéntanos qué problema quieres resolver o qué idea tienes en mente en tus propias palabras. Nosotros lo traducimos a pantallas claras, módulos y un presupuesto fácil de entender.",
-  },
-  {
-    id: "faq-2",
-    question: "¿Cuánto tiempo tarda un sistema o una página web?",
-    answer:
-      "Una página web editorial o una idea personal suele estar lista en 1 a 2 semanas. Un sistema de control a medida para negocio normalmente toma entre 2 y 4 semanas con entregas parciales desde los primeros días.",
-  },
-  {
-    id: "faq-3",
-    question: "¿También hacen ideas personales, experimentales o creativas?",
-    answer:
-      "Sí. Disfrutamos tanto ordenar la operación de una empresa como construir un scrapbook interactivo, un regalo digital con audio o una herramienta personal que no existe en ninguna tienda de apps.",
-  },
-  {
-    id: "faq-4",
-    question: "¿Me quedo con el control y el respaldo de lo que se construye?",
-    answer:
-      "Totalmente. Trabajamos con pago único por desarrollo sin licencias obligatorias por usuario. Tu información queda respaldada en la nube y puedes elegir entre hospedaje gestionado por MoopCode o tu propio servidor.",
+    accentTag: "A tu medida",
   },
 ];
 
@@ -772,7 +736,7 @@ function EditorialNavigation({
   onOpenQuoter: () => void;
   reducedMotion: boolean;
 }) {
-  const [hoveredNav, setHoveredNav] = useState<NavSectionItem>(NAV_SECTIONS[0]);
+  const [hoveredNum, setHoveredNum] = useState<string | null>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
 
   const handleCtaMove = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -823,7 +787,7 @@ function EditorialNavigation({
       {/* ESQUINAS EDITORIALES SUPERIORES */}
       <header className="fixed top-0 left-0 right-0 z-[60] pointer-events-none px-4 sm:px-8 lg:px-12 pt-4 sm:pt-5">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          {/* Esquina Superior Izquierda: Sello MOOPCODE + Indicador de sección vivo */}
+          {/* Esquina Superior Izquierda: Logo MoopCode + Indicador de sección vivo */}
           <div className="pointer-events-auto inline-flex items-center gap-3 px-4 py-2 bg-[#F2F4F5]/90 backdrop-blur-md border border-[#13191B]/10 rounded-tl-[20px] rounded-tr-[6px] rounded-br-[20px] rounded-bl-[6px] min-h-[44px]">
             <a
               href="#inicio"
@@ -831,9 +795,9 @@ function EditorialNavigation({
                 e.preventDefault();
                 handleNavClick("inicio");
               }}
-              className="font-display text-sm sm:text-base font-bold tracking-[0.06em] text-[#13191B]"
+              className="font-display text-sm sm:text-base font-bold tracking-[0.04em] text-[#13191B]"
             >
-              MOOPCODE
+              MoopCode
             </a>
 
             {/* Indicador vivo de sección actual en Desktop con translateY */}
@@ -845,7 +809,7 @@ function EditorialNavigation({
                     transform: `translate3d(0, ${-activeSectionIndex * 18}px, 0)`,
                   }}
                 >
-                  {NAV_SECTIONS.map((sec) => (
+                  {TICKER_SECTIONS.map((sec) => (
                     <div
                       key={sec.id}
                       className="h-[18px] flex items-center text-xs font-medium text-[#4A5559] tabular-nums whitespace-nowrap"
@@ -858,7 +822,7 @@ function EditorialNavigation({
             </div>
           </div>
 
-          {/* Esquina Superior Derecha: Cotizador (Desktop) + Botón Menú (2 líneas -> X) */}
+          {/* Esquina Superior Derecha: Cotizar proyecto (Desktop) + Botón Menú */}
           <div className="pointer-events-auto flex items-center gap-2.5">
             <button
               ref={ctaRef}
@@ -892,7 +856,7 @@ function EditorialNavigation({
                 />
                 <circle cx="12.5" cy="10.5" r="1" fill="currentColor" />
               </svg>
-              <span>Cotizador</span>
+              <span>Cotizar proyecto</span>
             </button>
 
             <button
@@ -922,7 +886,7 @@ function EditorialNavigation({
         </div>
       </header>
 
-      {/* OVERLAY EDITORIAL DE PANTALLA COMPLETA (clip-path GPU) */}
+      {/* OVERLAY EDITORIAL DE PANTALLA COMPLETA (2 COLUMNAS, clip-path GPU) */}
       <div
         aria-hidden={!menuOpen}
         className={`menu-overlay fixed inset-0 z-[55] bg-[#E6E8E9] text-[#13191B] flex flex-col justify-between px-5 sm:px-10 lg:px-16 pt-24 pb-8 overflow-y-auto ${
@@ -930,20 +894,29 @@ function EditorialNavigation({
         }`}
       >
         <div className="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center py-4">
+          {/* Columna Izquierda: 4 enlaces numerados en Sora grande */}
           <nav
             aria-label="Menú editorial"
             className="lg:col-span-7 space-y-2 sm:space-y-3"
           >
-            {NAV_SECTIONS.map((item) => {
-              const isHovered = hoveredNav.id === item.id;
+            {OVERLAY_NAV_ITEMS.map((item) => {
+              const isHovered = hoveredNum === item.number;
               return (
                 <button
-                  key={item.id}
+                  key={item.number}
                   type="button"
-                  onMouseEnter={() => setHoveredNav(item)}
-                  onFocus={() => setHoveredNav(item)}
-                  onClick={() => handleNavClick(item.id)}
-                  className="group w-full text-left py-2.5 sm:py-3 border-b border-[#13191B]/10 flex items-baseline justify-between gap-4 cursor-pointer"
+                  onMouseEnter={() => setHoveredNum(item.number)}
+                  onMouseLeave={() => setHoveredNum(null)}
+                  onFocus={() => setHoveredNum(item.number)}
+                  onClick={() => {
+                    if (item.opensQuoter) {
+                      setMenuOpen(false);
+                      onOpenQuoter();
+                    } else if (item.targetId) {
+                      handleNavClick(item.targetId);
+                    }
+                  }}
+                  className="group w-full text-left py-3 sm:py-3.5 border-b border-[#13191B]/10 flex items-baseline justify-between gap-4 cursor-pointer"
                 >
                   <div className="flex items-baseline gap-4 sm:gap-6">
                     <span
@@ -964,88 +937,67 @@ function EditorialNavigation({
             })}
           </nav>
 
-          {/* Vista previa sutil al pasar el mouse (Desktop) */}
-          <div className="hidden lg:flex lg:col-span-5 flex-col gap-5">
-            <div className="bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-7 space-y-4">
-              <div className="flex items-center justify-between text-xs">
-                <span
-                  className="font-semibold tabular-nums"
-                  style={{ color: hoveredNav.accent }}
-                >
-                  Sección {hoveredNav.number}
-                </span>
-                <span className="text-[#4A5559]">Vista previa</span>
-              </div>
-              <h3 className="font-display text-2xl font-semibold text-[#13191B]">
-                {hoveredNav.previewTitle}
+          {/* Columna Derecha: Bloque humano sobrio */}
+          <div className="lg:col-span-5 flex flex-col gap-5">
+            <div className="bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-6 sm:p-8 space-y-4">
+              <span className="text-xs font-semibold text-[#1E6F5C] block">
+                Contacto directo
+              </span>
+              <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#13191B] leading-tight">
+                ¿Prefieres explicarlo en tus palabras?
               </h3>
               <p className="text-sm text-[#4A5559] leading-relaxed">
-                {hoveredNav.previewDesc}
+                Atención directa, sin intermediarios ni compromiso.
               </p>
-              <div className="pt-3 border-t border-[#13191B]/10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenQuoter();
-                  }}
-                  className="min-h-[44px] px-5 bg-[#1B4D6E] text-[#F2F4F5] text-xs font-semibold rounded-tl-[20px] rounded-tr-[6px] rounded-br-[20px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+              <div className="pt-2">
+                <a
+                  href={WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center min-h-[46px] px-5 bg-[#832158] text-[#F2F4F5] text-xs sm:text-sm font-semibold rounded-tl-[20px] rounded-tr-[6px] rounded-br-[20px] rounded-bl-[6px] hover:opacity-95 transition-opacity tabular-nums"
                 >
-                  Abrir Cotizador →
-                </button>
+                  WhatsApp {WHATSAPP_NUMBER_DISPLAY}
+                </a>
               </div>
             </div>
           </div>
         </div>
 
         <div className="max-w-7xl w-full mx-auto pt-4 border-t border-[#13191B]/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4A5559]">
-          <span className="font-semibold text-[#13191B]">MOOPCODE</span>
-          <span>Software a medida · Web · Ideas en código</span>
+          <span className="font-display font-bold tracking-[0.06em] text-[#13191B]">
+            MOOPCODE
+          </span>
+          <span>Software a medida · Web · Automatizaciones</span>
         </div>
       </div>
 
-      {/* CÁPSULA FLOTANTE INFERIOR EN MÓVIL (respeta safe-area-inset-bottom) */}
+      {/* CÁPSULA FLOTANTE INFERIOR EN MÓVIL (3 acciones, min-h-[44px], safe-area) */}
       <div
-        className="md:hidden fixed bottom-0 left-0 right-0 z-[50] flex justify-center pointer-events-none px-4"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-[50] flex justify-center pointer-events-none px-3"
         style={{ paddingBottom: "calc(14px + env(safe-area-inset-bottom))" }}
       >
-        <div className="pointer-events-auto inline-flex items-center gap-1.5 p-1.5 bg-[#F2F4F5]/95 backdrop-blur-md border border-[#13191B]/14 rounded-full shadow-lg">
-          <button
-            type="button"
-            onClick={onOpenQuoter}
-            className="min-h-[44px] px-5 inline-flex items-center gap-2 bg-[#1B4D6E] text-[#F2F4F5] text-xs font-semibold rounded-full active:scale-98 transition-transform"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 18 18"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect
-                x="2.5"
-                y="2.5"
-                width="13"
-                height="13"
-                rx="2.5"
-                stroke="currentColor"
-                strokeWidth="1.25"
-              />
-              <path
-                d="M5.5 7H12.5M5.5 10.5H10"
-                stroke="currentColor"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>Cotizador</span>
-          </button>
+        <div className="pointer-events-auto inline-flex items-center gap-1 p-1.5 bg-[#F2F4F5]/95 backdrop-blur-md border border-[#13191B]/14 rounded-full shadow-lg">
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="min-h-[44px] px-4 inline-flex items-center justify-center text-xs font-semibold text-[#13191B] rounded-full hover:bg-[#E6E8E9] transition-colors"
+            className="min-h-[44px] px-3.5 inline-flex items-center justify-center text-xs font-semibold text-[#13191B] rounded-full hover:bg-[#E6E8E9] transition-colors"
           >
             {menuOpen ? "Cerrar" : "Menú"}
+          </button>
+          <a
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] px-3.5 inline-flex items-center justify-center text-xs font-semibold text-[#1E6F5C] rounded-full hover:bg-[#E6E8E9] transition-colors"
+          >
+            WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={onOpenQuoter}
+            className="min-h-[44px] px-4 inline-flex items-center gap-1.5 bg-[#1B4D6E] text-[#F2F4F5] text-xs font-semibold rounded-full active:scale-95 transition-transform"
+          >
+            <span>Cotizar</span>
           </button>
         </div>
       </div>
@@ -1886,19 +1838,18 @@ function CotizadorView({
 }
 
 // =============================================================================
-// SECCIÓN 2: HERO EDITORIAL (SORA + INSTRUMENT SERIF ITÁLICA)
+// SECCIÓN 1 DEL HOME: HERO EDITORIAL (SORA + INSTRUMENT SERIF ITÁLICA)
 // =============================================================================
 function HeroEditorial({
   reducedMotion,
-  onJumpToIdeas,
   onOpenQuoter,
 }: {
   reducedMotion: boolean;
-  onJumpToIdeas: () => void;
   onOpenQuoter: () => void;
 }) {
   const [ready, setReady] = useState<boolean>(false);
   const svgRef = useRef<SVGSVGElement>(null);
+  const primaryCtaRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -1924,6 +1875,27 @@ function HeroEditorial({
     return () => cancelAnimationFrame(rafId);
   }, [reducedMotion]);
 
+  const handleHeroCtaMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (reducedMotion) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(hover: hover)").matches
+    )
+      return;
+    const el = primaryCtaRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - (rect.left + rect.width / 2)) * 0.12;
+    const y = (e.clientY - (rect.top + rect.height / 2)) * 0.12;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
+
+  const handleHeroCtaLeave = () => {
+    if (primaryCtaRef.current) {
+      primaryCtaRef.current.style.transform = "translate3d(0px, 0px, 0)";
+    }
+  };
+
   const isReady = reducedMotion || ready;
 
   return (
@@ -1937,45 +1909,52 @@ function HeroEditorial({
         {/* Columna Izquierda (60%) — Tipografía protagonista */}
         <div className="lg:col-span-7 space-y-6 sm:space-y-7">
           <div className="hero-fade inline-block text-xs font-medium text-[#4A5559] pb-2 border-b border-[#13191B]/12">
-            Estudio de software a medida
+            Estudio de software a medida · Web · Automatizaciones
           </div>
 
-          <h1 className="font-display text-[36px] sm:text-5xl lg:text-[62px] font-semibold text-[#13191B] leading-[1.06]">
+          <h1 className="font-display text-[34px] sm:text-5xl lg:text-[58px] font-semibold text-[#13191B] leading-[1.06]">
             <span className="block overflow-hidden">
-              <span className="hero-line block">Si se puede imaginar</span>
+              <span className="hero-line block">Programamos la herramienta</span>
             </span>
             <span className="block overflow-hidden">
-              <span className="hero-line hero-line-2 block">y codificar,</span>
+              <span className="hero-line hero-line-2 block">
+                exacta que tu operación
+              </span>
             </span>
             <span className="block overflow-hidden">
               <span className="hero-line hero-line-3 block">
-                <em className="font-editorial-serif text-[#832158]">
-                  lo construimos.
-                </em>
+                o tu{" "}
+                <em className="font-editorial-serif text-[#832158]">idea</em>{" "}
+                necesita.
               </span>
             </span>
           </h1>
 
           <p className="hero-fade text-base sm:text-lg text-[#4A5559] leading-relaxed max-w-xl">
-            Desde sistemas a medida que ordenan negocios reales, hasta páginas
-            web de alto impacto e ideas creativas o personales hechas código.
+            Desde páginas web claras hasta sistemas a medida y
+            automatizaciones. Sin jerga técnica ni plantillas rígidas: tú
+            cuentas el problema, nosotros diseñamos y construimos la solución.
           </p>
 
           <div className="hero-fade flex flex-wrap items-center gap-4 sm:gap-5 pt-1">
             <button
+              ref={primaryCtaRef}
               type="button"
               onClick={onOpenQuoter}
-              className="min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+              onMouseMove={handleHeroCtaMove}
+              onMouseLeave={handleHeroCtaLeave}
+              className="cta-magnetic min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
             >
-              Estimar mi proyecto →
+              Cotizar mi proyecto →
             </button>
-            <button
-              type="button"
-              onClick={onJumpToIdeas}
-              className="min-h-[44px] py-2 text-sm font-medium text-[#13191B] border-b border-[#13191B]/30 hover:border-[#1B4D6E] hover:text-[#1B4D6E] transition-colors cursor-pointer"
+            <a
+              href={WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] py-2 inline-flex items-center text-sm font-medium text-[#13191B] border-b border-[#13191B]/30 hover:border-[#1E6F5C] hover:text-[#1E6F5C] transition-colors"
             >
-              Ver ideas fuera de la caja
-            </button>
+              Hablar por WhatsApp
+            </a>
           </div>
         </div>
 
@@ -2208,6 +2187,7 @@ function Metamorphosis3DStage({
   const p = reducedMotion ? 0.92 : progress;
   const activeActIndex = p < 0.35 ? 0 : p < 0.7 ? 1 : 2;
   const activeAct = WORLD_ACTS[activeActIndex];
+  const activeMicroIndex = p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.78 ? 2 : 3;
 
   const actTagColor =
     activeActIndex === 0
@@ -2293,8 +2273,34 @@ function Metamorphosis3DStage({
 
         <div className="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-6 lg:gap-10 items-center my-auto">
           <div className="lg:col-span-5 space-y-2 sm:space-y-4">
+            <span className="text-xs font-semibold text-[#1B4D6E] block">
+              De una idea en borrador a un sistema funcionando.
+            </span>
+
+            {/* Micro-etiquetas sincronizadas al scroll */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium">
+              {METAMORPHOSIS_STEPS.map((stepLabel, idx) => (
+                <React.Fragment key={stepLabel}>
+                  <span
+                    className={`transition-colors ${
+                      idx === activeMicroIndex
+                        ? "text-[#13191B] font-semibold"
+                        : idx < activeMicroIndex
+                        ? "text-[#1E6F5C]"
+                        : "text-[#4A5559]/55"
+                    }`}
+                  >
+                    {stepLabel}
+                  </span>
+                  {idx < METAMORPHOSIS_STEPS.length - 1 && (
+                    <span className="text-[#13191B]/25">→</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+
             <span
-              className={`text-xs font-semibold block tabular-nums ${actTagColor}`}
+              className={`text-xs font-semibold block tabular-nums pt-1 ${actTagColor}`}
             >
               {activeAct.tag}
             </span>
@@ -2693,13 +2699,16 @@ function Metamorphosis3DStage({
           </div>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-between text-xs text-[#4A5559] z-20">
+        <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-3 text-xs text-[#4A5559] z-20">
           <span style={{ opacity: clamp01(1 - p * 9) }}>
-            Desliza para recorrer los 3 mundos ↓
+            Desliza para recorrer la transformación ↓
           </span>
-          <span className="hidden sm:inline text-[#13191B]/45">
-            Un solo equipo · Cualquier código
-          </span>
+          <a
+            href="#capacidades"
+            className="min-h-[44px] inline-flex items-center font-medium text-[#1B4D6E] hover:text-[#1E6F5C] transition-colors"
+          >
+            Ver todo lo que podemos programar ↓
+          </a>
         </div>
       </div>
     </section>
@@ -2707,11 +2716,158 @@ function Metamorphosis3DStage({
 }
 
 // =============================================================================
-// SECCIÓN 4: VITRINA INTERACTIVA ("ALGUNOS EJEMPLOS EN VIVO")
+// SECCIÓN 3 DEL HOME: CAPACIDADES EDITORIALES ("TODO LO QUE PODEMOS PROGRAMAR")
+// =============================================================================
+function CapabilitiesEditorial({
+  reducedMotion,
+  onOpenQuoter,
+}: {
+  reducedMotion: boolean;
+  onOpenQuoter: () => void;
+}) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [revealed, setRevealed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const el = sectionRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRevealed(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [reducedMotion]);
+
+  const visible = reducedMotion || revealed;
+
+  return (
+    <section
+      id="capacidades"
+      ref={sectionRef}
+      className="relative py-20 sm:py-28 px-4 sm:px-8 lg:px-12 border-t border-[#13191B]/10"
+    >
+      <div className="max-w-7xl mx-auto">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-14">
+          <div className="space-y-2 max-w-2xl">
+            <span className="text-xs font-semibold text-[#1B4D6E] block">
+              Qué programamos
+            </span>
+            <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
+              Todo lo que podemos{" "}
+              <em className="font-editorial-serif text-[#1B4D6E]">programar</em>{" "}
+              contigo.
+            </h2>
+          </div>
+          <p className="text-sm sm:text-base text-[#4A5559] max-w-md leading-relaxed">
+            Agrupamos nuestro trabajo en cuatro frentes. La mayoría de los
+            proyectos combinan piezas de más de uno, y eso es justamente lo que
+            mejor resolvemos.
+          </p>
+        </div>
+
+        {/* 4 tarjetas editoriales con revelación escalonada en GPU */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+          {CAPABILITIES.map((cap, idx) => (
+            <article
+              key={cap.code}
+              className="bg-[#F2F4F5] border border-[#13191B]/10 hover:border-[#1B4D6E]/35 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-6 sm:p-7 flex flex-col justify-between gap-5 transition-all duration-500"
+              style={{
+                opacity: visible ? 1 : 0,
+                transform: visible
+                  ? "translate3d(0, 0, 0)"
+                  : "translate3d(0, 20px, 0)",
+                transitionDelay: reducedMotion ? "0ms" : `${idx * 70}ms`,
+              }}
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      idx === 3
+                        ? "text-[#832158]"
+                        : idx === 2
+                        ? "text-[#1E6F5C]"
+                        : "text-[#1B4D6E]"
+                    }`}
+                  >
+                    {cap.code} · {cap.accentTag}
+                  </span>
+                </div>
+                <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#13191B] leading-snug">
+                  {cap.title}
+                </h3>
+                <p className="text-sm text-[#4A5559] leading-relaxed">
+                  {cap.detail}
+                </p>
+              </div>
+
+              <ul className="pt-4 border-t border-[#13191B]/10 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#13191B]">
+                {cap.examples.map((ex) => (
+                  <li key={ex} className="flex items-start gap-2">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
+                      style={{
+                        backgroundColor:
+                          idx === 3
+                            ? "#832158"
+                            : idx === 2
+                            ? "#1E6F5C"
+                            : "#1B4D6E",
+                      }}
+                    />
+                    <span className="leading-snug">{ex}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+
+        {/* Cierre de sección y CTAs */}
+        <div className="mt-10 sm:mt-12 p-6 sm:p-8 bg-[#F2F4F5]/75 border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <p className="text-sm sm:text-base text-[#4A5559] leading-relaxed max-w-2xl">
+            ¿No sabes en cuál de estos cuatro bloques entra lo tuyo? Es
+            completamente normal. Cuéntanos qué quieres lograr y nosotros
+            armamos la mezcla correcta.
+          </p>
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenQuoter}
+              className="min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+            >
+              Combinar módulos en el cotizador →
+            </button>
+            <a
+              href={WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] py-2 inline-flex items-center text-xs sm:text-sm font-medium text-[#13191B] border-b border-[#13191B]/30 hover:border-[#1E6F5C] hover:text-[#1E6F5C] transition-colors"
+            >
+              ¿Tienes algo distinto en mente? Pregúntanos por WhatsApp
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// =============================================================================
+// SECCIÓN 4 DEL HOME: VITRINA INTERACTIVA ("CÓMO SE VEN EN LA PRÁCTICA")
 // =============================================================================
 function TiltCard({
   children,
-  className,
+  className = "",
   reducedMotion,
 }: {
   children: React.ReactNode;
@@ -2720,7 +2876,7 @@ function TiltCard({
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (reducedMotion) return;
     if (
       typeof window !== "undefined" &&
@@ -2732,12 +2888,12 @@ function TiltCard({
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
-    el.style.transform = `perspective(900px) rotateX(${(-py * 7).toFixed(
-      2
-    )}deg) rotateY(${(px * 8).toFixed(2)}deg) translate3d(0, -3px, 0)`;
+    const rotY = px * 8;
+    const rotX = -py * 8;
+    el.style.transform = `perspective(900px) rotateX(${rotX}deg) rotateY(${rotY}deg) translate3d(0, -4px, 0)`;
   };
 
-  const handleLeave = () => {
+  const handleMouseLeave = () => {
     if (cardRef.current) {
       cardRef.current.style.transform =
         "perspective(900px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)";
@@ -2747,16 +2903,22 @@ function TiltCard({
   return (
     <div
       ref={cardRef}
-      onMouseMove={handleMove}
-      onMouseLeave={handleLeave}
-      className={`tilt-card ${className ?? ""}`}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      className={`tilt-card ${className}`}
     >
       {children}
     </div>
   );
 }
 
-function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
+function LiveShowcaseSection({
+  reducedMotion,
+  onOpenQuoter,
+}: {
+  reducedMotion: boolean;
+  onOpenQuoter: () => void;
+}) {
   return (
     <section
       id="ejemplos"
@@ -2766,20 +2928,24 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12">
           <div className="space-y-2 max-w-2xl">
             <span className="text-xs font-semibold text-[#1B4D6E] block">
-              Vitrina interactiva
+              Ejemplos reales
             </span>
             <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
-              Algunos ejemplos{" "}
-              <em className="font-editorial-serif text-[#1E6F5C]">en vivo</em>
+              Cómo se ven estas soluciones{" "}
+              <em className="font-editorial-serif text-[#1E6F5C]">
+                en la práctica.
+              </em>
             </h2>
           </div>
           <p className="text-sm sm:text-base text-[#4A5559] max-w-md leading-relaxed">
-            Tres formas reales de resolver ideas distintas con código limpio,
-            diseño propio y cero plantillas repetidas.
+            Cada proyecto nace de un cuello de botella real: menos tiempo
+            perdido en tareas repetitivas y más claridad para decidir.
           </p>
         </div>
 
+        {/* Carrusel horizontal táctil en móvil / Grid 3 columnas con tilt 3D en desktop */}
         <div className="flex lg:grid lg:grid-cols-3 gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-4 lg:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-hide">
+          {/* Ejemplo 1: Sistema de control a medida */}
           <TiltCard
             reducedMotion={reducedMotion}
             className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
@@ -2787,7 +2953,7 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
             <div>
               <div className="flex items-center justify-between text-xs mb-4">
                 <span className="font-semibold text-[#1B4D6E]">
-                  Sistema de control
+                  Sistema operativo
                 </span>
                 <span className="text-[#4A5559] tabular-nums">01</span>
               </div>
@@ -2832,17 +2998,40 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
               </div>
             </div>
 
-            <div>
+            <div className="space-y-2.5">
               <h3 className="font-display text-lg font-semibold text-[#13191B]">
                 Control de pedidos y caja
               </h3>
-              <p className="text-xs sm:text-sm text-[#4A5559] mt-1 leading-relaxed">
-                Semáforo de entregas, adelantos confirmados y comprobantes
-                listos para enviar por WhatsApp.
-              </p>
+              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué necesitaban:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Dejar de perder adelantos y tallas entre cuadernos y chats.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué construimos:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Panel web de pedidos, caja con saldos y comprobantes PDF.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#1E6F5C]">
+                    Qué cambió:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Cierre diario en 2 minutos y cero pedidos olvidados.
+                  </dd>
+                </div>
+              </dl>
             </div>
           </TiltCard>
 
+          {/* Ejemplo 2: Web editorial con movimiento */}
           <TiltCard
             reducedMotion={reducedMotion}
             className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
@@ -2850,7 +3039,7 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
             <div>
               <div className="flex items-center justify-between text-xs mb-4">
                 <span className="font-semibold text-[#1E6F5C]">
-                  Web editorial
+                  Web y presencia
                 </span>
                 <span className="text-[#4A5559] tabular-nums">02</span>
               </div>
@@ -2858,7 +3047,7 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
               <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between text-[11px] pb-2 border-b border-[#1E6F5C]/35">
                   <span className="font-semibold text-[#13191B]">
-                    estudio-sur.bo
+                    estudio-sur.com
                   </span>
                   <span className="text-[#1E6F5C] font-medium">
                     Lanzamiento
@@ -2889,17 +3078,41 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
               </div>
             </div>
 
-            <div>
+            <div className="space-y-2.5">
               <h3 className="font-display text-lg font-semibold text-[#13191B]">
-                Landing de marca con ritmo
+                Landing de marca y agenda
               </h3>
-              <p className="text-xs sm:text-sm text-[#4A5559] mt-1 leading-relaxed">
-                Tipografía editorial, animaciones fluidas en GPU y carga veloz
-                pensada para convertir visitas.
-              </p>
+              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué necesitaban:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Explicar sus servicios sin depender de PDFs pesados por
+                    chat.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué construimos:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Web editorial rápida con catálogo claro y contacto directo.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#1E6F5C]">
+                    Qué cambió:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Clientes mejor informados que llegan listos para cotizar.
+                  </dd>
+                </div>
+              </dl>
             </div>
           </TiltCard>
 
+          {/* Ejemplo 3: Idea creativa / App personal */}
           <TiltCard
             reducedMotion={reducedMotion}
             className="snap-center shrink-0 w-[85vw] sm:w-[380px] lg:w-auto bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 flex flex-col justify-between gap-5"
@@ -2907,7 +3120,7 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
             <div>
               <div className="flex items-center justify-between text-xs mb-4">
                 <span className="font-semibold text-[#832158]">
-                  Idea personal
+                  Proyecto a medida
                 </span>
                 <span className="text-[#4A5559] tabular-nums">03</span>
               </div>
@@ -2915,7 +3128,7 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
               <div className="bg-[#E6E8E9]/70 border border-[#13191B]/10 rounded-xl p-4 relative overflow-hidden min-h-[146px] flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[11px] text-[#4A5559]">
                   <span className="font-semibold text-[#13191B]">
-                    Álbum interactivo
+                    Portal interactivo
                   </span>
                   <span className="text-[#832158] font-medium tabular-nums">
                     12 capítulos
@@ -2925,30 +3138,52 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
                   <div className="bg-[#F2F4F5] border border-[#13191B]/10 rounded-lg p-2.5 -rotate-2 shadow-xs">
                     <div className="h-8 rounded bg-[#1B4D6E]/12 mb-1.5" />
                     <span className="text-[10px] font-medium text-[#13191B] block">
-                      Recuerdo #04
+                      Módulo propio
                     </span>
                   </div>
                   <div className="bg-[#F2F4F5] border border-[#832158]/25 rounded-lg p-2.5 rotate-2 shadow-xs">
                     <div className="h-8 rounded bg-[#1E6F5C]/14 mb-1.5" />
                     <span className="text-[10px] font-medium text-[#13191B] block">
-                      Nota con audio
+                      Flujo en móvil
                     </span>
                   </div>
                 </div>
                 <div className="text-[10px] text-[#4A5559]">
-                  Enlace privado · Animado en móvil
+                  Enlace privado · Hecho desde cero
                 </div>
               </div>
             </div>
 
-            <div>
+            <div className="space-y-2.5">
               <h3 className="font-display text-lg font-semibold text-[#13191B]">
-                Scrapbook o app personal
+                Herramienta o experiencia propia
               </h3>
-              <p className="text-xs sm:text-sm text-[#4A5559] mt-1 leading-relaxed">
-                Regalos digitales, diarios interactivos o herramientas hechas
-                exactamente para un gusto propio.
-              </p>
+              <dl className="space-y-1.5 text-xs text-[#4A5559] leading-snug">
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué necesitaban:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Una idea única que ninguna app comercial resolvía bien.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#13191B]">
+                    Qué construimos:{" "}
+                  </dt>
+                  <dd className="inline">
+                    Primera versión funcional en móvil y PC con enlace privado.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-[#1E6F5C]">
+                    Qué cambió:{" "}
+                  </dt>
+                  <dd className="inline">
+                    De un borrador en notas a un producto real listo para usar.
+                  </dd>
+                </div>
+              </dl>
             </div>
           </TiltCard>
         </div>
@@ -2956,13 +3191,23 @@ function LiveShowcaseSection({ reducedMotion }: { reducedMotion: boolean }) {
         <p className="lg:hidden text-[11px] text-[#4A5559] mt-2 text-center">
           Desliza horizontalmente para ver los 3 ejemplos →
         </p>
+
+        <div className="mt-10 flex justify-center lg:justify-start">
+          <button
+            type="button"
+            onClick={onOpenQuoter}
+            className="min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+          >
+            Cotizar algo similar →
+          </button>
+        </div>
       </div>
     </section>
   );
 }
 
 // =============================================================================
-// SECCIÓN 5: PROCESO EN 4 ETAPAS CON LÍNEA DE TIEMPO SVG ANIMADA
+// SECCIÓN 5 DEL HOME: PROCESO EN 4 ETAPAS CON LÍNEA DE TIEMPO SVG ANIMADA
 // =============================================================================
 function ProcessTimelineSection({
   reducedMotion,
@@ -3000,93 +3245,108 @@ function ProcessTimelineSection({
       className="relative py-20 sm:py-28 px-4 sm:px-8 lg:px-12 border-t border-[#13191B]/10 bg-[#F2F4F5]/55"
     >
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-3">
+        <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-4">
           <span className="text-xs font-semibold text-[#1B4D6E] block">
             Cómo trabajamos
           </span>
           <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
-            Cuatro pasos claros de la idea al{" "}
-            <em className="font-editorial-serif text-[#1E6F5C]">código</em>
+            Un proceso claro,{" "}
+            <em className="font-editorial-serif text-[#1E6F5C]">
+              etapa por etapa.
+            </em>
           </h2>
           <p className="text-sm sm:text-base text-[#4A5559] leading-relaxed max-w-md pt-1">
-            Sin misterios ni meses esperando en silencio. Ves avances reales en
-            cada etapa y decides con información clara.
+            Ves avances reales mientras construimos, sabes cuánto cuesta cada
+            módulo y el sistema queda funcionando y bajo tu control.
           </p>
+          <div className="pt-2">
+            <a
+              href="#puente-cotizador"
+              className="min-h-[46px] px-6 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors"
+            >
+              Calcular un estimado para mi proyecto →
+            </a>
+          </div>
         </div>
 
-        <div className="lg:col-span-7 relative pl-10 sm:pl-14">
+        <div className="lg:col-span-7 relative pl-9 sm:pl-12">
           <svg
             aria-hidden="true"
-            viewBox="0 0 24 400"
+            viewBox="0 0 12 400"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute left-2 sm:left-4 top-2 bottom-2 w-6 h-[calc(100%-16px)]"
+            className="pointer-events-none absolute left-2 sm:left-3 top-3 bottom-3 w-3 h-[calc(100%-24px)]"
           >
             <defs>
-              <linearGradient id="timelineGrad" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="processLineGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#1B4D6E" />
                 <stop offset="100%" stopColor="#1E6F5C" />
               </linearGradient>
             </defs>
             <line
-              x1="12"
+              x1="6"
               y1="0"
-              x2="12"
+              x2="6"
               y2="400"
               stroke="#13191B"
               strokeOpacity="0.12"
-              strokeWidth="2"
+              strokeWidth="1.5"
             />
             <line
-              x1="12"
+              x1="6"
               y1="0"
-              x2="12"
+              x2="6"
               y2="400"
-              stroke="url(#timelineGrad)"
-              strokeWidth="2.5"
+              stroke="url(#processLineGrad)"
+              strokeWidth="2"
               pathLength={1}
               strokeDasharray={1}
               strokeDashoffset={1 - effectiveProgress}
             />
           </svg>
 
-          <div className="space-y-6 sm:space-y-8">
+          <div className="space-y-6">
             {PROCESS_STAGES.map((stage, idx) => {
               const threshold = idx * 0.24;
-              const isLit = reducedMotion || effectiveProgress >= threshold;
-              const nodeColor = idx < 2 ? "#1B4D6E" : "#1E6F5C";
-
+              const isActive = reducedMotion || effectiveProgress >= threshold;
               return (
                 <article
                   key={stage.number}
-                  className="relative bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-5 sm:p-6 transition-all duration-500"
+                  className="relative bg-[#F2F4F5] border border-[#13191B]/10 rounded-tl-[24px] rounded-tr-[6px] rounded-br-[24px] rounded-bl-[6px] p-5 sm:p-6 transition-all duration-300"
                   style={{
-                    opacity: isLit ? 1 : 0.45,
-                    transform: isLit
+                    opacity: isActive ? 1 : 0.45,
+                    transform: isActive
                       ? "translate3d(0, 0, 0)"
-                      : "translate3d(0, 14px, 0)",
+                      : "translate3d(0, 12px, 0)",
+                    borderColor: isActive
+                      ? "rgba(27, 77, 110, 0.26)"
+                      : "rgba(19, 25, 27, 0.10)",
                   }}
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute -left-[33px] sm:-left-[41px] top-7 w-3.5 h-3.5 rounded-full border-2 border-[#E6E8E9] transition-transform duration-300"
+                    className="absolute -left-[33px] sm:-left-[43px] top-6 w-3.5 h-3.5 rounded-full border-2 transition-colors duration-300"
                     style={{
-                      backgroundColor: isLit ? nodeColor : "#B8C0C4",
-                      transform: isLit ? "scale(1.15)" : "scale(0.85)",
+                      backgroundColor: isActive
+                        ? idx === 3
+                          ? "#1E6F5C"
+                          : "#1B4D6E"
+                        : "#E6E8E9",
+                      borderColor: isActive
+                        ? idx === 3
+                          ? "#1E6F5C"
+                          : "#1B4D6E"
+                        : "rgba(19, 25, 27, 0.25)",
                     }}
                   />
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <span
-                      className="text-xs font-bold tabular-nums"
-                      style={{ color: nodeColor }}
-                    >
-                      Etapa {stage.number}
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
+                    <span className="font-semibold text-[#1B4D6E] tabular-nums">
+                      Paso {stage.number}
                     </span>
-                    <span className="text-[11px] font-medium text-[#4A5559] bg-[#E6E8E9]/80 px-2.5 py-1 rounded-md">
+                    <span className="font-medium text-[#1E6F5C]">
                       {stage.deliverable}
                     </span>
                   </div>
-                  <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#13191B]">
+                  <h3 className="font-display text-lg sm:text-xl font-semibold text-[#13191B]">
                     {stage.title}
                   </h3>
                   <p className="text-sm text-[#4A5559] mt-1.5 leading-relaxed">
@@ -3103,185 +3363,156 @@ function ProcessTimelineSection({
 }
 
 // =============================================================================
-// SECCIÓN 6: CAPACIDADES SIN ETIQUETAS RÍGIDAS (SCROLL REVEAL)
+// SECCIÓN 6 DEL HOME: PUENTE COTIZADOR + CONTACTO HUMANO (60% / 40%)
 // =============================================================================
-function CapabilitiesEditorial({ reducedMotion }: { reducedMotion: boolean }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [visibleCodes, setVisibleCodes] = useState<Set<string>>(() => new Set());
-
-  useEffect(() => {
-    if (reducedMotion) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const code = entry.target.getAttribute("data-cap-code");
-            if (code) {
-              setVisibleCodes((prev) => {
-                if (prev.has(code)) return prev;
-                const next = new Set(prev);
-                next.add(code);
-                return next;
-              });
-            }
-          }
-        });
-      },
-      { threshold: 0.2 }
-    );
-
-    const cards = containerRef.current?.querySelectorAll("[data-cap-code]");
-    cards?.forEach((card) => observer.observe(card));
-    return () => observer.disconnect();
-  }, [reducedMotion]);
-
+function QuoterBridgeSection({ onOpenQuoter }: { onOpenQuoter: () => void }) {
   return (
     <section
-      id="capacidades"
+      id="puente-cotizador"
       className="relative py-20 sm:py-28 px-4 sm:px-8 lg:px-12 border-t border-[#13191B]/10"
     >
-      <div className="max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 mb-12 items-end">
-          <div className="lg:col-span-7 space-y-2.5">
-            <span className="text-xs font-semibold text-[#1B4D6E] block">
-              Capacidades abiertas
+      <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Columna Izquierda (60% — 7/12): Cotizador Interactivo */}
+        <div className="lg:col-span-7 bg-[#F2F4F5] border border-[#13191B]/12 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-6 sm:p-9 flex flex-col justify-between gap-7">
+          <div className="space-y-4">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1B4D6E] block">
+              ESTIMADO REFERENCIAL · SIN COMPROMISO
             </span>
-            <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
-              Sin etiquetas rígidas. Si aporta valor o te entusiasma, lo
-              programamos.
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#13191B] leading-[1.08]">
+              Explora opciones y costos en minutos.
             </h2>
-          </div>
-          <p className="lg:col-span-5 text-sm sm:text-base text-[#4A5559] leading-relaxed">
-            No te encajamos en paquetes cerrados. Escuchamos lo que quieres
-            lograr, diseñamos la arquitectura exacta y te entregamos código
-            limpio y escalable.
-          </p>
-        </div>
+            <p className="text-sm sm:text-base text-[#4A5559] leading-relaxed max-w-xl">
+              Describe tu proyecto con tus propias palabras. El cotizador
+              organiza tu idea en tres niveles claros (Básica, Recomendada y
+              Completa) para que compares qué incluye cada uno y cuánto
+              requiere.
+            </p>
 
-        <div
-          ref={containerRef}
-          className="divide-y divide-[#13191B]/12 border-t border-b border-[#13191B]/12"
-        >
-          {CAPABILITIES.map((item, idx) => {
-            const isVisible = reducedMotion || visibleCodes.has(item.code);
-            return (
-              <article
-                key={item.code}
-                data-cap-code={item.code}
-                className="group py-7 sm:py-9 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start transition-colors hover:bg-[#F2F4F5]/80 px-3 sm:px-5 -mx-3 sm:-mx-5 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px]"
-                style={{
-                  opacity: isVisible ? 1 : 0,
-                  transform: isVisible
-                    ? "translate3d(0, 0, 0)"
-                    : "translate3d(0, 22px, 0)",
-                  transition: `opacity 0.6s ease ${
-                    idx * 0.06
-                  }s, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) ${
-                    idx * 0.06
-                  }s, background-color 0.25s ease`,
-                }}
-              >
-                <div className="lg:col-span-2 flex items-center gap-3">
-                  <span className="text-xs font-bold text-[#1B4D6E] tabular-nums">
-                    {item.code}
-                  </span>
-                  <span className="text-xs font-medium text-[#4A5559]">
-                    {item.accentTag}
-                  </span>
-                </div>
-
-                <div className="lg:col-span-5">
-                  <h3 className="font-display text-xl sm:text-[26px] font-semibold text-[#13191B] group-hover:text-[#1B4D6E] transition-colors leading-tight">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[#4A5559] mt-2 leading-relaxed max-w-lg">
-                    {item.detail}
-                  </p>
-                </div>
-
-                <div className="lg:col-span-5 flex flex-wrap items-center gap-2 lg:justify-end pt-1">
-                  {item.examples.map((ex) => (
-                    <span
-                      key={ex}
-                      className="px-3 py-1.5 text-xs font-medium bg-[#F2F4F5] group-hover:bg-white border border-[#13191B]/10 text-[#13191B] rounded-lg transition-colors"
-                    >
-                      {ex}
-                    </span>
-                  ))}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// =============================================================================
-// SECCIÓN 7: PREGUNTAS FRECUENTES (ACORDEÓN FLUIDO grid-template-rows)
-// =============================================================================
-function FaqAccordionSection() {
-  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
-
-  return (
-    <section
-      id="preguntas"
-      className="relative py-20 sm:py-28 px-4 sm:px-8 lg:px-12 border-t border-[#13191B]/10"
-    >
-      <div className="max-w-4xl mx-auto">
-        <div className="space-y-2.5 mb-10 sm:mb-12">
-          <span className="text-xs font-semibold text-[#1B4D6E] block">
-            Preguntas frecuentes
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#13191B] leading-[1.08]">
-            Dudas comunes antes de{" "}
-            <em className="font-editorial-serif text-[#1E6F5C]">empezar</em>
-          </h2>
-        </div>
-
-        <div className="space-y-3">
-          {FAQ_ITEMS.map((item) => {
-            const isOpen = openId === item.id;
-            return (
-              <div
-                key={item.id}
-                className={`bg-[#F2F4F5] border rounded-tl-[22px] rounded-tr-[6px] rounded-br-[22px] rounded-bl-[6px] transition-colors ${
-                  isOpen ? "border-[#1B4D6E]/35" : "border-[#13191B]/10"
-                }`}
-              >
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenId(isOpen ? null : item.id)}
-                  className="w-full min-h-[54px] px-5 sm:px-6 py-4 text-left flex items-center justify-between gap-4 cursor-pointer"
+            {/* 3 micro-textos con íconos finos sobrios */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#E6E8E9]/65 border border-[#13191B]/8">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  className="text-[#1B4D6E] shrink-0 mt-0.5"
+                  aria-hidden="true"
                 >
-                  <span className="font-display text-base sm:text-lg font-semibold text-[#13191B]">
-                    {item.question}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={`w-7 h-7 rounded-full border flex items-center justify-center text-sm font-medium shrink-0 transition-transform duration-300 ${
-                      isOpen
-                        ? "border-[#1B4D6E] text-[#1B4D6E] rotate-45"
-                        : "border-[#13191B]/20 text-[#4A5559]"
-                    }`}
-                  >
-                    +
-                  </span>
-                </button>
-
-                <div className={`faq-collapse ${isOpen ? "is-open" : ""}`}>
-                  <div className="overflow-hidden">
-                    <p className="px-5 sm:px-6 pb-5 text-sm sm:text-[15px] text-[#4A5559] leading-relaxed">
-                      {item.answer}
-                    </p>
-                  </div>
-                </div>
+                  <circle
+                    cx="9"
+                    cy="9"
+                    r="6.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                  />
+                  <path
+                    d="M6.5 9.2L8.2 10.9L11.8 7.3"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="text-xs font-medium text-[#13191B] leading-snug">
+                  Transparencia desde el minuto uno
+                </span>
               </div>
-            );
-          })}
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#E6E8E9]/65 border border-[#13191B]/8">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  className="text-[#1E6F5C] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="3.5"
+                    y="2.5"
+                    width="11"
+                    height="13"
+                    rx="1.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                  />
+                  <path
+                    d="M6.5 7H11.5M6.5 10H11.5M6.5 13H9.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="text-xs font-medium text-[#13191B] leading-snug">
+                  Descarga tu PDF al instante
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#E6E8E9]/65 border border-[#13191B]/8">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  className="text-[#1B4D6E] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 9H15M10.5 4.5L15 9L10.5 13.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="text-xs font-medium text-[#13191B] leading-snug">
+                  Tú decides si lo envías
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={onOpenQuoter}
+              className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#1B4D6E] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:bg-[#1E6F5C] transition-colors cursor-pointer"
+            >
+              Abrir cotizador interactivo →
+            </button>
+          </div>
+        </div>
+
+        {/* Columna Derecha (40% — 5/12): Contacto Humano WhatsApp */}
+        <div className="lg:col-span-5 bg-[#E6E8E9]/55 border border-[#13191B]/14 rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] p-6 sm:p-9 flex flex-col justify-between gap-6">
+          <div className="space-y-4">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1E6F5C] block">
+              TRATO DIRECTO · SIN COSTO POR CONSULTAR
+            </span>
+            <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#13191B] leading-tight">
+              ¿Prefieres conversarlo con una persona?
+            </h3>
+            <p className="text-sm text-[#4A5559] leading-relaxed">
+              Si tu idea todavía está a medias, tiene muchos detalles operativos
+              o simplemente prefieres explicarla en un mensaje o nota de voz,
+              escríbenos directo.
+            </p>
+            <p className="text-xs text-[#4A5559] leading-relaxed pt-3 border-t border-[#13191B]/10">
+              Hablas directamente con quien diseña y programa tu proyecto. Te
+              escuchamos, resolvemos tus dudas en español claro y te decimos con
+              honestidad cómo conviene empezar.
+            </p>
+          </div>
+
+          <div>
+            <a
+              href={WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[48px] px-5 inline-flex items-center justify-center bg-[#F2F4F5] border border-[#13191B]/25 hover:border-[#1E6F5C] hover:text-[#1E6F5C] text-[#13191B] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] transition-colors tabular-nums"
+            >
+              Escribir por WhatsApp ({WHATSAPP_NUMBER_DISPLAY})
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -3289,7 +3520,7 @@ function FaqAccordionSection() {
 }
 
 // =============================================================================
-// SECCIÓN 8: CIERRE CONVERSACIONAL + FOOTER SOBRIO
+// SECCIÓN 7 DEL HOME: CIERRE CONVERSACIONAL + FOOTER DE 3 COLUMNAS
 // =============================================================================
 function ConversationalClosing({
   onOpenQuoter,
@@ -3306,36 +3537,99 @@ function ConversationalClosing({
           Hablemos
         </span>
         <h2 className="font-display text-3xl sm:text-5xl font-semibold text-[#13191B] leading-[1.06]">
-          ¿Tienes un problema que ordenar o una idea{" "}
-          <em className="font-editorial-serif text-[#832158]">única</em> en
-          mente?
+          ¿Tu idea todavía está en{" "}
+          <em className="font-editorial-serif text-[#832158]">borrador</em>?
+          Igual hablemos.
         </h2>
         <p className="text-sm sm:text-base text-[#4A5559] max-w-xl mx-auto leading-relaxed">
-          Cuéntanos en tus palabras qué quieres construir. Estima tu proyecto en
-          vivo con nuestro asistente o revisa cómo trabajamos.
+          Muchas de las mejores herramientas empezaron con un audio de dos
+          minutos o una pregunta suelta. Escríbenos y te decimos con honestidad
+          cuál es el mejor siguiente paso.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+          <a
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#832158] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:opacity-95 transition-opacity tabular-nums"
+          >
+            Escribir por WhatsApp ({WHATSAPP_NUMBER_DISPLAY})
+          </a>
           <button
             type="button"
             onClick={onOpenQuoter}
-            className="w-full sm:w-auto min-h-[48px] px-7 inline-flex items-center justify-center bg-[#832158] text-[#F2F4F5] text-sm font-semibold rounded-tl-[26px] rounded-tr-[6px] rounded-br-[26px] rounded-bl-[6px] hover:opacity-95 transition-opacity cursor-pointer"
+            className="min-h-[44px] px-5 inline-flex items-center justify-center text-sm font-medium text-[#13191B] border-b border-[#13191B]/30 hover:border-[#1B4D6E] hover:text-[#1B4D6E] transition-colors cursor-pointer"
           >
-            Abrir Cotizador
+            Probar el cotizador
           </button>
-          <a
-            href="#proceso"
-            className="min-h-[44px] px-5 inline-flex items-center justify-center text-sm font-medium text-[#13191B] border-b border-[#13191B]/30 hover:border-[#1B4D6E] hover:text-[#1B4D6E] transition-colors"
-          >
-            Ver el proceso
-          </a>
         </div>
       </div>
 
-      <footer className="max-w-7xl mx-auto pt-8 border-t border-[#13191B]/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#4A5559]">
-        <div className="font-semibold text-[#13191B]">MOOPCODE</div>
-        <span className="text-[#4A5559]/80">
-          Software a medida · Web · Ideas en código
-        </span>
+      {/* Footer de 3 columnas (sin ubicaciones, sin FAQ) */}
+      <footer className="max-w-7xl mx-auto pt-12 border-t border-[#13191B]/12">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-10">
+          {/* Izquierda */}
+          <div className="space-y-2.5">
+            <div className="font-display text-base font-bold tracking-[0.06em] text-[#13191B]">
+              MOOPCODE
+            </div>
+            <p className="text-xs sm:text-sm text-[#4A5559] leading-relaxed max-w-xs">
+              Software a medida, páginas web y automatizaciones pensadas para
+              funcionar en el mundo real.
+            </p>
+          </div>
+
+          {/* Centro */}
+          <nav
+            aria-label="Navegación pie de página"
+            className="flex flex-col gap-2 text-xs sm:text-sm text-[#4A5559]"
+          >
+            <a
+              href="#capacidades"
+              className="hover:text-[#1B4D6E] transition-colors w-fit py-0.5"
+            >
+              Qué programamos
+            </a>
+            <a
+              href="#ejemplos"
+              className="hover:text-[#1B4D6E] transition-colors w-fit py-0.5"
+            >
+              Ejemplos
+            </a>
+            <a
+              href="#proceso"
+              className="hover:text-[#1B4D6E] transition-colors w-fit py-0.5"
+            >
+              Cómo trabajamos
+            </a>
+            <button
+              type="button"
+              onClick={onOpenQuoter}
+              className="text-left hover:text-[#1B4D6E] transition-colors w-fit py-0.5 cursor-pointer"
+            >
+              Cotizador interactivo
+            </button>
+          </nav>
+
+          {/* Derecha */}
+          <div className="space-y-2">
+            <a
+              href={WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-display text-base font-semibold text-[#13191B] hover:text-[#832158] transition-colors inline-block tabular-nums"
+            >
+              {WHATSAPP_NUMBER_DISPLAY}
+            </a>
+            <p className="text-xs text-[#4A5559] leading-relaxed max-w-xs">
+              Escríbenos aunque tu idea todavía esté en borrador.
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-6 border-t border-[#13191B]/10 text-xs text-[#4A5559]/80">
+          © 2026 MoopCode
+        </div>
       </footer>
     </section>
   );
@@ -3391,7 +3685,7 @@ export default function MoopCodePublicLanding({
 
         const marker = window.scrollY + window.innerHeight * 0.35;
         let currentIdx = 0;
-        NAV_SECTIONS.forEach((sec, idx) => {
+        TICKER_SECTIONS.forEach((sec, idx) => {
           const el = document.getElementById(sec.id);
           if (el && el.offsetTop <= marker) {
             currentIdx = idx;
@@ -3429,13 +3723,6 @@ export default function MoopCodePublicLanding({
       document.body.style.overflow = "";
     };
   }, [menuOpen, quoterOpen]);
-
-  const handleJumpToIdeas = () => {
-    const el = runwayRef.current;
-    if (!el) return;
-    const total = el.offsetHeight - window.innerHeight;
-    window.scrollTo({ top: el.offsetTop + total * 0.9, behavior: "smooth" });
-  };
 
   return (
     <div
@@ -3551,14 +3838,6 @@ export default function MoopCodePublicLanding({
           transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
           will-change: transform;
         }
-        .faq-collapse {
-          display: grid;
-          grid-template-rows: 0fr;
-          transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        .faq-collapse.is-open {
-          grid-template-rows: 1fr;
-        }
         .scrollbar-hide::-webkit-scrollbar {
           display: none;
         }
@@ -3567,7 +3846,7 @@ export default function MoopCodePublicLanding({
           scrollbar-width: none;
         }
         @media (prefers-reduced-motion: reduce) {
-          .hero-line, .hero-fade, .hero-node, .tilt-card, .faq-collapse, .menu-overlay, .quoter-overlay, .section-ticker-track {
+          .hero-line, .hero-fade, .hero-node, .tilt-card, .menu-overlay, .quoter-overlay, .section-ticker-track {
             transition: none !important;
           }
           .hero-line, .hero-fade, .hero-node {
@@ -3606,7 +3885,7 @@ export default function MoopCodePublicLanding({
         </svg>
       </div>
 
-      {/* Flujo modular de las 8 secciones + Navegación Editorial + Cotizador Público */}
+      {/* Flujo modular de las 7 secciones + Navegación Editorial + Cotizador Público */}
       <div className="relative z-10">
         <EditorialNavigation
           activeSectionIndex={activeSectionIndex}
@@ -3623,7 +3902,6 @@ export default function MoopCodePublicLanding({
         <main>
           <HeroEditorial
             reducedMotion={reducedMotion}
-            onJumpToIdeas={handleJumpToIdeas}
             onOpenQuoter={() => setQuoterOpen(true)}
           />
           <Metamorphosis3DStage
@@ -3631,10 +3909,16 @@ export default function MoopCodePublicLanding({
             isMobile={isMobile}
             runwayRef={runwayRef}
           />
-          <LiveShowcaseSection reducedMotion={reducedMotion} />
+          <CapabilitiesEditorial
+            reducedMotion={reducedMotion}
+            onOpenQuoter={() => setQuoterOpen(true)}
+          />
+          <LiveShowcaseSection
+            reducedMotion={reducedMotion}
+            onOpenQuoter={() => setQuoterOpen(true)}
+          />
           <ProcessTimelineSection reducedMotion={reducedMotion} />
-          <CapabilitiesEditorial reducedMotion={reducedMotion} />
-          <FaqAccordionSection />
+          <QuoterBridgeSection onOpenQuoter={() => setQuoterOpen(true)} />
           <ConversationalClosing onOpenQuoter={() => setQuoterOpen(true)} />
         </main>
 
