@@ -2245,7 +2245,7 @@ function Metamorphosis3DStage({
         height: isMobile ? "calc(100svh + 1900px)" : "calc(100svh + 3400px)",
       }}
     >
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-between px-4 sm:px-8 lg:px-12 pt-20 sm:pt-24 pb-4 sm:pb-8">
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-start gap-3 md:justify-between md:gap-0 px-4 sm:px-8 lg:px-12 pt-[74px] pb-[calc(88px+env(safe-area-inset-bottom))] sm:pt-24 md:pb-8">
         <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-4 z-20">
           <div className="flex items-center gap-1 text-xs font-medium tabular-nums">
             {WORLD_ACTS.map((act) => {
@@ -2280,7 +2280,7 @@ function Metamorphosis3DStage({
           </span>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-6 lg:gap-10 items-center my-auto">
+        <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col justify-center gap-4 sm:gap-6 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center lg:my-auto">
           <div className="lg:col-span-5 space-y-2 sm:space-y-4">
             <span className="text-xs font-semibold text-[#1B4D6E] block">
               De una idea en borrador a un sistema funcionando.
@@ -2330,7 +2330,7 @@ function Metamorphosis3DStage({
             </div>
           </div>
 
-          <div className="lg:col-span-7 scene-3d-wrap relative min-h-[270px] sm:min-h-[400px] flex items-center justify-center">
+          <div className="lg:col-span-7 scene-3d-wrap relative min-h-[250px] sm:min-h-[400px] flex items-center justify-center">
             {/* ACTO 01: PAPEL CAÓTICO -> MÓDULOS DIGITALES PORCELANA GRIS */}
             <div
               className="preserve-3d absolute inset-0 flex items-center justify-center"
@@ -2365,7 +2365,7 @@ function Metamorphosis3DStage({
                   {BUSINESS_CARDS.map((card) => (
                     <div
                       key={card.id}
-                      className="preserve-3d relative h-[126px] sm:h-[168px]"
+                      className="preserve-3d relative h-[118px] sm:h-[168px]"
                       style={{ transform: getCard3D(card) }}
                     >
                       <div className="card-face paper-sheet absolute inset-0 p-2.5 sm:p-3.5 pl-6 sm:pl-8 flex flex-col justify-between">
@@ -2708,13 +2708,16 @@ function Metamorphosis3DStage({
           </div>
         </div>
 
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-3 text-xs text-[#4A5559] z-20">
-          <span style={{ opacity: clamp01(1 - p * 9) }}>
+        <div className="max-w-7xl w-full mx-auto flex items-center justify-center md:justify-between gap-3 text-xs text-[#4A5559] z-20 pt-1 md:pt-0">
+          <span
+            className="hidden md:inline"
+            style={{ opacity: clamp01(1 - p * 9) }}
+          >
             Desliza para recorrer la transformación ↓
           </span>
           <a
             href="#capacidades"
-            className="min-h-[44px] inline-flex items-center font-medium text-[#1B4D6E] hover:text-[#1E6F5C] transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center px-3 text-xs font-semibold md:font-medium text-[#1B4D6E] hover:text-[#1E6F5C] transition-colors text-center"
           >
             Ver todo lo que podemos programar ↓
           </a>
