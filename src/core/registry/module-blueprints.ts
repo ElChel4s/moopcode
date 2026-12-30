@@ -1,4 +1,5 @@
 import type { ModuleManifest } from "@/core/registry/types";
+import { TRX_CORE_MANIFEST } from "@/modules/trx-core/manifest";
 import type {
   LabChangelogItem,
   LabModuleData,
@@ -929,17 +930,211 @@ export const LAB_MODULE_BLUEPRINTS: Record<string, LabModuleData> = {
       { from: "auth_role_permissions", to: "auth_roles" },
     ],
   },
+  "trx-core": {
+    id: TRX_CORE_MANIFEST.slug,
+    slug: TRX_CORE_MANIFEST.slug,
+    title: TRX_CORE_MANIFEST.name,
+    shortCode: TRX_CORE_MANIFEST.shortCode,
+    category: "Finanzas y Cobros",
+    dbCategory: "OPERATIVO",
+    version: TRX_CORE_MANIFEST.version,
+    status: "Activo",
+    isPersistedInDb: false,
+    dotColor: "#166088",
+    synergySubtitle: TRX_CORE_MANIFEST.summary,
+    technicalDescription:
+      "Módulo transaccional agnóstico a motor SQL (PostgreSQL/Supabase NUMERIC(14,2), cero FLOAT). Incluye 10 tablas trx_*, 5 RPCs atómicas con SELECT ... FOR UPDATE, idempotencia nativa, pagos mixtos, arqueo de caja, soft-void auditable y adaptador mock para sandbox.",
+    sqlFileReference:
+      "001_schema.sql + 002_rpc.sql + 003_rls.sql",
+    synergies: [
+      {
+        color: "#0D5C54",
+        title: "Seguridad y RBAC (SEC)",
+        text: "Consume permisos granulares (trx:orders.write, trx:payments.void, trx:sessions.manage) y actorId desde auth-rbac.",
+      },
+      {
+        color: "#166088",
+        title: "Inventario (INV)",
+        text: "Enlaza cada línea mediante item_ref_id opcional en trx_order_items sin acoplar ambos módulos.",
+      },
+      {
+        color: "#832158",
+        title: "Documentos y Analítica (DOC)",
+        text: "Alimenta comprobantes, arqueos imprimibles y reportes gerenciales con bitácora inmutable trx_audit_log.",
+      },
+    ],
+    tiers: {
+      esencial: {
+        label: "Esencial",
+        color: "#0D5C54",
+        price: 250,
+        days: 1,
+        enabledIds: ["trx_accounts", "trx_orders", "trx_payments"],
+      },
+      control: {
+        label: "Control",
+        color: "#166088",
+        price: 450,
+        days: 2,
+        enabledIds: [
+          "trx_accounts",
+          "trx_orders",
+          "trx_payments",
+          "trx_sessions",
+          "trx_receivables",
+          "trx_reports",
+        ],
+      },
+      pro: {
+        label: "Pro",
+        color: "#832158",
+        price: 650,
+        days: 3,
+        enabledIds: [
+          "trx_accounts",
+          "trx_orders",
+          "trx_payments",
+          "trx_sessions",
+          "trx_receivables",
+          "trx_reports",
+          "trx_transfers",
+          "trx_void_refund",
+          "trx_audit",
+        ],
+      },
+    },
+    capabilities: [
+      {
+        id: "trx_accounts",
+        title: "Configuración, cuentas y categorías dinámicas",
+        desc: "Multi-cuenta (CASH, BANK, QR, WALLET) y categorías personalizables de ingreso/egreso.",
+        price: 80,
+        days: 0.25,
+      },
+      {
+        id: "trx_orders",
+        title: "Órdenes con numeración atómica y pagos mixtos",
+        desc: "Creación de pedidos con ítems, descuentos, impuestos opcionales y pago mixto inicial (Efectivo + QR).",
+        price: 100,
+        days: 0.5,
+      },
+      {
+        id: "trx_payments",
+        title: "Cobros, abonos y gastos con idempotencia",
+        desc: "Registro atómico IN/OUT con recálculo automático de saldos de cuenta y orden.",
+        price: 70,
+        days: 0.25,
+      },
+      {
+        id: "trx_sessions",
+        title: "Apertura y cierre de caja con arqueo",
+        desc: "Un solo turno OPEN por cuenta, cálculo de saldo esperado y diferencia (Cuadrada, Sobrante o Faltante).",
+        price: 80,
+        days: 0.5,
+      },
+      {
+        id: "trx_receivables",
+        title: "Cuentas por cobrar (PENDING / PARTIAL)",
+        desc: "Seguimiento de vencimientos, anticipos y abonos parciales en tiempo real.",
+        price: 60,
+        days: 0.25,
+      },
+      {
+        id: "trx_reports",
+        title: "Reportes diarios y consolidado por método",
+        desc: "Desglose por CASH, QR, TRANSFER y CARD sin distorsión por transferencias internas.",
+        price: 60,
+        days: 0.25,
+      },
+      {
+        id: "trx_transfers",
+        title: "Transferencias internas entre cuentas y cajas",
+        desc: "Bloqueo determinista anti-deadlocks que mueve saldos sin inflar ingresos ni gastos.",
+        price: 70,
+        days: 0.25,
+      },
+      {
+        id: "trx_void_refund",
+        title: "Anulación lógica (Soft-Void) y reembolsos",
+        desc: "Motivo obligatorio, bloqueo post-cierre configurable y reembolso vinculado por referencePaymentId.",
+        price: 70,
+        days: 0.5,
+      },
+      {
+        id: "trx_audit",
+        title: "Bitácora inmutable de auditoría financiera",
+        desc: "Tabla trx_audit_log protegida por trigger contra UPDATE y DELETE con snapshots before/after.",
+        price: 60,
+        days: 0.25,
+      },
+    ],
+    changelog: [
+      {
+        version: TRX_CORE_MANIFEST.version,
+        date: "Dic 2026",
+        note: "Versión inicial 1.0.0 de trx-core con motor puro de cálculos/validadores, 10 tablas NUMERIC(14,2), 5 RPCs atómicas, RLS multi-org y sandbox interactivo.",
+      },
+    ],
+    functions: TRX_CORE_MANIFEST.endpoints.map((ep) => ({
+      id: ep.id,
+      family: ep.domainGroup,
+      humanTitle: ep.name,
+      codeName: ep.handler,
+      summary: ep.description,
+      nature: ep.protocol,
+      tier:
+        ep.minTier === "ESENCIAL"
+          ? "Esencial"
+          : ep.minTier === "CONTROL"
+            ? "Control"
+            : "Pro",
+      tables: TRX_CORE_MANIFEST.tables.join(", "),
+      permission: ep.requiredPermissions.join(", "),
+      fields: Object.entries(ep.playgroundExample).map(([key, value]) => ({
+        key,
+        label: key,
+        placeholder: String(value),
+        valid: String(value),
+        error: "",
+      })),
+      validHuman: `Operación ${ep.name} ejecutada correctamente.`,
+      errorHuman: `No se pudo validar ${ep.name} con los datos ingresados.`,
+      validResponse: {
+        ok: true,
+        handler: ep.handler,
+        data: ep.playgroundExample,
+      },
+      errorResponse: { ok: false, code: "VALIDATION_ERROR" },
+    })),
+    tables: TRX_CORE_MANIFEST.tables.map((tableName, idx) => ({
+      name: tableName,
+      x: 24 + (idx % 3) * 294,
+      y: 24 + Math.floor(idx / 3) * 210,
+      w: 264,
+      accent: idx < 4 ? "#0D5C54" : idx < 8 ? "#166088" : "#832158",
+      desc: `Tabla del esquema transaccional trx-core (${tableName}).`,
+      rls: "RLS activo aislado por org_id mediante public.trx_current_org_id().",
+      columns: [
+        { name: "id", type: "uuid", badge: "PK" },
+        { name: "org_id", type: "uuid", badge: "" },
+        { name: "created_at", type: "timestamptz", badge: "" },
+      ],
+      sql: `-- Ver definición completa en src/modules/trx-core/sql/001_schema.sql (${tableName})`,
+    })),
+    relations: [
+      { from: "trx_orders", to: "trx_order_items" },
+      { from: "trx_orders", to: "trx_payments" },
+      { from: "trx_accounts", to: "trx_cash_sessions" },
+      { from: "trx_accounts", to: "trx_payments" },
+      { from: "trx_accounts", to: "trx_transfers" },
+    ],
+  },
 };
 
 export const INITIAL_PLANNED_MODULES: readonly LabPlannedModule[] = [
   {
     title: "Inventario, Lotes y Kardex",
     category: "Operaciones",
-    status: "Próximamente",
-  },
-  {
-    title: "Transacciones, Caja y Cobros QR",
-    category: "Finanzas y Cobros",
     status: "Próximamente",
   },
   {

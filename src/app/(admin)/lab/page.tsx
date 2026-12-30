@@ -1,13 +1,50 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { ArchitectPanel } from "@/core/ui/atoms/ArchitectPanel";
 import { getLabDataAction } from "@/app/(admin)/lab/actions";
+import type { TrxSqlBundle } from "@/modules/trx-core/ui";
 import { LabWorkspace } from "./_components/LabWorkspace";
 
-async function LabPageContent() {
+async function loadTrxSqlBundle(): Promise<TrxSqlBundle> {
+  const baseDir = path.join(
+    process.cwd(),
+    "src",
+    "modules",
+    "trx-core",
+    "sql"
+  );
+
+  const safeRead = async (filename: string): Promise<string> => {
+    try {
+      return await readFile(path.join(baseDir, filename), "utf8");
+    } catch {
+      return `-- No se pudo leer src/modules/trx-core/sql/${filename} en este entorno.`;
+    }
+  };
+
+  const [schema, rpc, rls] = await Promise.all([
+    safeRead("001_schema.sql"),
+    safeRead("002_rpc.sql"),
+    safeRead("003_rls.sql"),
+  ]);
+
+  return { schema, rpc, rls };
+}
+
+interface LabPageProps {
+  searchParams?: Promise<{ module?: string }>;
+}
+
+async function LabPageContent({ searchParams }: LabPageProps) {
   await io();
-  const result = await getLabDataAction();
+  const [result, trxSqlFiles, resolvedParams] = await Promise.all([
+    getLabDataAction(),
+    loadTrxSqlBundle(),
+    searchParams ? searchParams : Promise.resolve({} as { module?: string }),
+  ]);
 
   if (!result.success) {
     if (
@@ -33,11 +70,13 @@ async function LabPageContent() {
     <LabWorkspace
       initialModules={result.data.modules}
       initialPlannedModules={result.data.plannedModules}
+      initialActiveSlug={resolvedParams?.module}
+      trxSqlFiles={trxSqlFiles}
     />
   );
 }
 
-export default function LabPage() {
+export default function LabPage({ searchParams }: LabPageProps) {
   return (
     <Suspense
       fallback={
@@ -48,7 +87,7 @@ export default function LabPage() {
         </div>
       }
     >
-      <LabPageContent />
+      <LabPageContent searchParams={searchParams} />
     </Suspense>
   );
 }

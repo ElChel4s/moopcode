@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { ToastBanner } from "@/core/ui/molecules/ToastBanner";
 import { createModuleDraftAction } from "@/app/(admin)/lab/actions";
 import type { LabModuleData, LabPlannedModule } from "@/core/registry/lab-types";
+import {
+  TrxLabView,
+  type TrxLabTabId,
+  type TrxSqlBundle,
+} from "@/modules/trx-core/ui";
 import { ExplorerTab } from "./ExplorerTab";
 import { CommercialTab } from "./CommercialTab";
 import { SchemaTab } from "./SchemaTab";
@@ -12,6 +17,8 @@ import { SchemaTab } from "./SchemaTab";
 interface LabWorkspaceProps {
   initialModules: LabModuleData[];
   initialPlannedModules: LabPlannedModule[];
+  initialActiveSlug?: string;
+  trxSqlFiles?: TrxSqlBundle;
 }
 
 type LabTabId = "explorer" | "commercial" | "schema";
@@ -26,11 +33,16 @@ const NEW_MODULE_CATEGORIES = [
 export function LabWorkspace({
   initialModules,
   initialPlannedModules,
+  initialActiveSlug,
+  trxSqlFiles,
 }: LabWorkspaceProps) {
   const router = useRouter();
 
   const [activeModuleId, setActiveModuleId] = useState<string>(
     () =>
+      (initialActiveSlug
+        ? initialModules.find((m) => m.slug === initialActiveSlug)?.id
+        : undefined) ??
       initialModules.find((m) => m.slug === "auth-rbac")?.id ??
       initialModules[0]?.id ??
       "auth-rbac"
@@ -146,6 +158,20 @@ export function LabWorkspace({
     (m) => m.status !== "Vista previa"
   ).length;
 
+  const isTrxCore = activeModule?.slug === "trx-core";
+  const trxControlledTab: TrxLabTabId =
+    activeTab === "explorer"
+      ? "sandbox"
+      : activeTab === "commercial"
+        ? "commercial"
+        : "sql";
+
+  const handleTrxTabChange = (tab: TrxLabTabId) => {
+    setActiveTab(
+      tab === "sandbox" ? "explorer" : tab === "commercial" ? "commercial" : "schema"
+    );
+  };
+
   return (
     <div className="w-full max-w-[1600px] mx-auto px-5 sm:px-8 md:pl-28 md:pr-8 py-6 sm:py-8">
       <ToastBanner
@@ -218,7 +244,7 @@ export function LabWorkspace({
       {activeModule && (
         <>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#13191B]/15 mt-5 mb-6 pb-3 lg:pb-0">
-            <div className="pb-1 lg:pb-3 shrink-0">
+            <div className="pb-1 lg:pb-3 flex flex-wrap items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -267,6 +293,28 @@ export function LabWorkspace({
                   </svg>
                 </div>
               </button>
+
+              {initialModules.length > 1 && initialModules.length <= 4 && (
+                <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-[#F2F4F5] border border-[#13191B]/12">
+                  {initialModules.map((mod) => {
+                    const selected = mod.id === activeModule.id;
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        onClick={() => handleSwitchModule(mod.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                          selected
+                            ? "bg-white text-[#832158] shadow-sm border border-[#832158]/25"
+                            : "text-[#4B555B] hover:text-[#13191B]"
+                        }`}
+                      >
+                        {mod.slug}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div
@@ -282,7 +330,7 @@ export function LabWorkspace({
                 }`}
                 onClick={() => setActiveTab("explorer")}
               >
-                Explorador y Pruebas
+                {isTrxCore ? "Explorador y Demo en Vivo" : "Explorador y Pruebas"}
               </button>
               <button
                 type="button"
@@ -293,7 +341,9 @@ export function LabWorkspace({
                 }`}
                 onClick={() => setActiveTab("commercial")}
               >
-                Registro para Cotizador IA
+                {isTrxCore
+                  ? "Matriz Comercial y Switches"
+                  : "Registro para Cotizador IA"}
               </button>
               <button
                 type="button"
@@ -304,38 +354,50 @@ export function LabWorkspace({
                 }`}
                 onClick={() => setActiveTab("schema")}
               >
-                Base de Datos y Parches
+                {isTrxCore ? "SQL y Políticas RLS" : "Base de Datos y Parches"}
               </button>
             </div>
           </div>
 
           {/* CONTENIDO DE PESTAÑA ACTIVA */}
-          {activeTab === "explorer" && (
-            <ExplorerTab
-              key={activeModule.id}
-              activeModule={activeModule}
+          {isTrxCore ? (
+            <TrxLabView
+              sqlFiles={trxSqlFiles}
+              controlledTab={trxControlledTab}
+              onTabChange={handleTrxTabChange}
               onNotify={showToast}
               onCopy={copyToClipboard}
             />
-          )}
+          ) : (
+            <>
+              {activeTab === "explorer" && (
+                <ExplorerTab
+                  key={activeModule.id}
+                  activeModule={activeModule}
+                  onNotify={showToast}
+                  onCopy={copyToClipboard}
+                />
+              )}
 
-          {activeTab === "commercial" && (
-            <CommercialTab
-              key={activeModule.id}
-              activeModule={activeModule}
-              onNotify={showToast}
-              onCopy={copyToClipboard}
-            />
-          )}
+              {activeTab === "commercial" && (
+                <CommercialTab
+                  key={activeModule.id}
+                  activeModule={activeModule}
+                  onNotify={showToast}
+                  onCopy={copyToClipboard}
+                />
+              )}
 
-          {activeTab === "schema" && (
-            <SchemaTab
-              key={activeModule.id}
-              activeModule={activeModule}
-              onNotify={showToast}
-              onCopy={copyToClipboard}
-              onModulePatched={() => router.refresh()}
-            />
+              {activeTab === "schema" && (
+                <SchemaTab
+                  key={activeModule.id}
+                  activeModule={activeModule}
+                  onNotify={showToast}
+                  onCopy={copyToClipboard}
+                  onModulePatched={() => router.refresh()}
+                />
+              )}
+            </>
           )}
         </>
       )}
