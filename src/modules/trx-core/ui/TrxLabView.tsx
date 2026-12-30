@@ -2,69 +2,58 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  ArrowDownLeft,
-  ArrowLeftRight,
-  ArrowUpRight,
-  Ban,
   Check,
-  Clock,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Database,
   FileCode2,
-  Lock,
-  Plus,
-  Receipt,
-  RefreshCw,
+  Play,
+  RotateCcw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
-  Trash2,
-  Unlock,
-  Wallet,
-  X,
 } from "lucide-react";
 import { ArchitectPanel } from "@/core/ui/atoms/ArchitectPanel";
 import {
   closeTrxSessionAction,
+  createTrxAccountAction,
+  createTrxCategoryAction,
   createTrxOrderWithPaymentsAction,
   getTrxConfigAction,
   getTrxDailyReportAction,
-  getTrxSessionSummaryAction,
-  listTrxAccountsAction,
-  listTrxCategoriesAction,
+  getTrxOrderByIdAction,
+  getTrxSummaryReportAction,
+  listTrxAuditLogAction,
   listTrxOrdersAction,
-  listTrxPaymentsAction,
   listTrxReceivablesAction,
-  listTrxSessionsAction,
-  listTrxTransfersAction,
   openTrxSessionAction,
+  refundTrxPaymentAction,
   registerTrxPaymentAction,
   resetTrxMockStateAction,
   transferTrxBetweenAccountsAction,
+  updateTrxAccountAction,
+  updateTrxCategoryAction,
   upsertTrxConfigAction,
   voidTrxPaymentAction,
 } from "../actions";
-import type { DailyReportResult } from "../adapters/repository";
 import {
-  calculateCashArqueo,
-  calculateOrderTotals,
   DEFAULT_TRX_CONFIG,
-  roundMoney,
   TRX_CORE_MANIFEST,
-  type CashSessionSummary,
+  type AccountType,
+  type CategoryKind,
+  type CreateOrderItemInput,
+  type InitialPaymentInput,
   type OrderPaymentStatus,
   type PaymentDirection,
   type PaymentMethod,
-  type PaymentStatus,
-  type TrxAccount,
-  type TrxCashSession,
-  type TrxCategory,
+  type TrxAuditAction,
+  type TrxAuditEntityType,
   type TrxConfig,
   type TrxConfigRecord,
-  type TrxOrder,
-  type TrxPayment,
-  type TrxTransfer,
+  type TrxCurrency,
 } from "../client";
+import type { TrxServiceResult } from "../server/service";
 
 export type TrxLabTabId = "sandbox" | "commercial" | "sql";
 
@@ -82,43 +71,94 @@ export interface TrxLabViewProps {
   onCopy?: (text: string, successMsg: string) => void;
 }
 
-type QuickActionMode = "order" | "payment" | "transfer" | "void" | "session";
+type HttpMethod = "GET" | "POST" | "PATCH";
+type TierLabel = "Esencial" | "Control" | "Pro";
 type SqlFileKey = "schema" | "rpc" | "rls";
 
-interface OrderDraftItem {
+interface EndpointGroupMeta {
   id: string;
-  description: string;
-  quantity: string;
-  unitPrice: string;
-  discountAmount: string;
+  title: string;
+  subtitle: string;
 }
+
+interface EndpointSpec {
+  id: string;
+  groupId: string;
+  method: HttpMethod;
+  path: string;
+  actionName: string;
+  title: string;
+  summary: string;
+  tier: TierLabel;
+  permissions: readonly string[];
+  validationRules: readonly string[];
+  defaultPayload: Record<string, unknown>;
+  presets?: readonly {
+    label: string;
+    payload: Record<string, unknown>;
+  }[];
+  execute: (
+    payload: Record<string, unknown>
+  ) => Promise<TrxServiceResult<unknown>>;
+}
+
+interface ExecutionResultState {
+  statusCode: number;
+  statusText: string;
+  ok: boolean;
+  latencyMs: number;
+  body: string;
+  note?: string;
+}
+
+// IDs semilla reales de src/modules/trx-core/adapters/mock.ts
+const SEED_IDS = {
+  cashMain: "00000000-acc1-4000-8000-000000000001",
+  qrBank: "00000000-acc1-4000-8000-000000000002",
+  pettyCash: "00000000-acc1-4000-8000-000000000003",
+  catSales: "00000000-ca71-4000-8000-000000000001",
+  catExpense: "00000000-ca71-4000-8000-000000000004",
+  openSession: "00000000-5e51-4000-8000-000000000001",
+  orderPaid: "00000000-0rd1-4000-8000-000000000001",
+  orderPartial: "00000000-0rd1-4000-8000-000000000002",
+  payCash1: "00000000-ba71-4000-8000-000000000001",
+  payQr1: "00000000-ba71-4000-8000-000000000002",
+  payCash2: "00000000-ba71-4000-8000-000000000003",
+} as const;
+
+const ENDPOINT_GROUPS: readonly EndpointGroupMeta[] = [
+  {
+    id: "accounts",
+    title: "Cajas y Cuentas",
+    subtitle: "Cuentas monetarias, categorías dinámicas y switches TRX_CONFIG",
+  },
+  {
+    id: "sessions",
+    title: "Turnos y Arqueo",
+    subtitle: "Apertura exclusiva por cuenta y cierre con arqueo autoritativo",
+  },
+  {
+    id: "orders",
+    title: "Órdenes y Pedidos",
+    subtitle: "Creación con pago mixto, consulta, detalle y cuentas por cobrar",
+  },
+  {
+    id: "payments",
+    title: "Pagos, Transferencias y Reembolsos",
+    subtitle: "Movimientos IN/OUT, soft-void auditable, reembolsos y traslados",
+  },
+  {
+    id: "reports",
+    title: "Reportes y Auditoría",
+    subtitle: "Resumen diario, bitácora inmutable y exportación consolidada",
+  },
+];
 
 const DEFAULT_SQL_FALLBACK: TrxSqlBundle = {
   schema:
     "-- Ejecuta src/modules/trx-core/sql/001_schema.sql para crear las 10 tablas trx_* con NUMERIC(14,2).",
   rpc: "-- Ejecuta src/modules/trx-core/sql/002_rpc.sql para instalar las 5 funciones atómicas PL/pgSQL.",
   rls: "-- Ejecuta src/modules/trx-core/sql/003_rls.sql para activar Row Level Security en las 10 tablas trx_*.",
-};
-
-const PAYMENT_METHODS: readonly { value: PaymentMethod; label: string }[] = [
-  { value: "CASH", label: "Efectivo" },
-  { value: "QR", label: "QR" },
-  { value: "TRANSFER", label: "Transferencia" },
-  { value: "CARD", label: "Tarjeta" },
-];
-
-const METHOD_LABELS: Record<PaymentMethod, string> = {
-  CASH: "Efectivo",
-  QR: "QR",
-  TRANSFER: "Transferencia",
-  CARD: "Tarjeta",
-};
-
-const ACCOUNT_TYPE_LABELS: Record<TrxAccount["type"], string> = {
-  CASH: "Caja física",
-  BANK: "Cuenta bancaria",
-  QR: "Cuenta QR",
-  WALLET: "Billetera",
 };
 
 const CONFIG_SWITCHES: readonly {
@@ -137,77 +177,804 @@ const CONFIG_SWITCHES: readonly {
     key: "allowPartialPayments",
     label: "Permitir pagos parciales y abonos",
     description:
-      "Habilita ventas a crédito o anticipos con seguimiento automático de saldo pendiente (PARTIAL / PENDING).",
+      "Si se desactiva, POST /api/trx/orders exige cubrir el 100% del total en initialPayments[] y POST /api/trx/payments exige saldar el balanceDue completo.",
   },
   {
     key: "requireOpenSession",
     label: "Exigir turno de caja abierto",
     description:
-      "Bloquea cobros u órdenes si no existe una sesión OPEN vinculada a la cuenta seleccionada.",
+      "Bloquea órdenes y pagos sin sessionId vinculado a una sesión en estado OPEN.",
   },
   {
     key: "allowVoidAfterClose",
     label: "Permitir anulación tras cierre de caja",
     description:
-      "Si está desactivado, los pagos de sesiones cerradas no se anulan: el sistema exige emitir un reembolso (REFUND).",
+      "Cuando está apagado, POST /api/trx/payments/:id/void devuelve 409 Conflict en turnos cerrados y sugiere usar refund.",
   },
   {
     key: "enableSellerTracking",
     label: "Seguimiento de vendedor responsable",
     description:
-      "Asocia sellerId en cada orden para comisiones, metas por operador y auditoría comercial.",
+      "Habilita trazabilidad de sellerId en órdenes para reportes y comisiones por operador.",
   },
   {
     key: "enableTax",
     label: "Cálculo automático de impuestos",
     description:
-      "Aplica la tasa impositiva por defecto sobre la base neta al calcular los totales de nuevas órdenes.",
+      "Aplica defaultTaxRate sobre la base imponible neta en el recálculo de servidor de POST /api/trx/orders.",
   },
 ];
 
-function formatMoney(amount: number, currency = "BOB"): string {
-  const symbol = currency === "BOB" ? "Bs." : currency;
-  const formatted = new Intl.NumberFormat("es-BO", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(roundMoney(amount));
-  return `${symbol} ${formatted}`;
+// -----------------------------------------------------------------------------
+// Helpers de tipado seguro y mapeo HTTP
+// -----------------------------------------------------------------------------
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
 }
 
-function formatTime(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat("es-BO", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(iso));
-  } catch {
-    return iso;
+function asOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : null;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function asOptionalNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
+
+function asBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function mapErrorToHttpStatus(code: string): { status: number; text: string } {
+  if (code.endsWith("_NOT_FOUND")) {
+    return { status: 404, text: "Not Found" };
+  }
+  const conflictCodes = new Set([
+    "SESSION_ALREADY_OPEN",
+    "SESSION_ALREADY_CLOSED",
+    "PAYMENT_ALREADY_VOIDED",
+    "ORDER_VOIDED",
+    "VOID_AFTER_CLOSE_NOT_ALLOWED",
+    "REFUND_EXCEEDS_PAYMENT",
+  ]);
+  if (conflictCodes.has(code)) {
+    return { status: 409, text: "Conflict" };
+  }
+  return { status: 400, text: "Bad Request" };
+}
+
+function getMethodBadgeClasses(method: HttpMethod): string {
+  switch (method) {
+    case "GET":
+      return "bg-[#1B4D6E] text-white";
+    case "POST":
+      return "bg-[#1E6F5C] text-white";
+    case "PATCH":
+      return "bg-[#832158] text-white";
   }
 }
 
-function makeIdemKey(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function getOrderBadgeClasses(status: OrderPaymentStatus): string {
-  switch (status) {
-    case "PAID":
-      return "bg-[#0D5C54]/12 text-[#0D5C54] border-[#0D5C54]/25";
-    case "PARTIAL":
-      return "bg-[#166088]/12 text-[#166088] border-[#166088]/25";
-    case "PENDING":
+function getTierBadgeClasses(tier: TierLabel): string {
+  switch (tier) {
+    case "Esencial":
+      return "bg-[#1E6F5C]/12 text-[#1E6F5C] border-[#1E6F5C]/25";
+    case "Control":
+      return "bg-[#1B4D6E]/12 text-[#1B4D6E] border-[#1B4D6E]/25";
+    case "Pro":
       return "bg-[#832158]/10 text-[#832158] border-[#832158]/25";
-    case "VOIDED":
-      return "bg-[#13191B]/8 text-[#788288] border-[#13191B]/15 line-through";
   }
 }
 
-function getPaymentBadgeClasses(status: PaymentStatus): string {
-  return status === "POSTED"
-    ? "bg-[#0D5C54]/12 text-[#0D5C54] border-[#0D5C54]/25"
-    : "bg-[#832158]/10 text-[#832158] border-[#832158]/25";
+function getGroupBorderAccent(method: HttpMethod): string {
+  switch (method) {
+    case "GET":
+      return "border-[#1B4D6E]/25 bg-[#1B4D6E]/[0.03]";
+    case "POST":
+      return "border-[#1E6F5C]/25 bg-[#1E6F5C]/[0.03]";
+    case "PATCH":
+      return "border-[#832158]/25 bg-[#832158]/[0.03]";
+  }
+}
+
+function buildTodayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function buildMonthStartIso(): string {
+  const now = new Date();
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+// -----------------------------------------------------------------------------
+// Catálogo completo de las 16 rutas / acciones lógicas de trx-core
+// -----------------------------------------------------------------------------
+function buildEndpointSpecs(): readonly EndpointSpec[] {
+  const today = buildTodayIso();
+  const monthStart = buildMonthStartIso();
+
+  return [
+    // --- Grupo 1: Cajas y Cuentas (3) ---
+    {
+      id: "trx-core.accounts-manage",
+      groupId: "accounts",
+      method: "POST",
+      path: "/api/trx/accounts",
+      actionName: "createTrxAccountAction / updateTrxAccountAction",
+      title: "Crear o actualizar cuenta monetaria",
+      summary:
+        "Registra cajas físicas, cuentas bancarias, QR o billeteras. Si incluye `id`, actualiza la cuenta existente.",
+      tier: "Esencial",
+      permissions: ["trx:accounts.manage"],
+      validationRules: [
+        "`name` obligatorio y no vacío.",
+        "`type`: `CASH` | `BANK` | `QR` | `WALLET`.",
+        "Si se envía `id`, ejecuta `updateTrxAccountAction`.",
+      ],
+      defaultPayload: {
+        name: "Caja Sucursal Norte",
+        type: "CASH",
+        currency: "BOB",
+        openingBalance: 350,
+      },
+      execute: async (payload) => {
+        const id = asOptionalString(payload.id);
+        if (id) {
+          return updateTrxAccountAction(id, {
+            name: asOptionalString(payload.name),
+            type: asOptionalString(payload.type) as AccountType | undefined,
+            currency: asOptionalString(payload.currency) as
+              | TrxCurrency
+              | undefined,
+            isActive: asBoolean(payload.isActive),
+          });
+        }
+        return createTrxAccountAction({
+          name: asString(payload.name),
+          type: (asOptionalString(payload.type) ?? "CASH") as AccountType,
+          currency: asOptionalString(payload.currency) as
+            | TrxCurrency
+            | undefined,
+          openingBalance: asOptionalNumber(payload.openingBalance) ?? 0,
+        });
+      },
+    },
+    {
+      id: "trx-core.categories-manage",
+      groupId: "accounts",
+      method: "POST",
+      path: "/api/trx/categories",
+      actionName: "createTrxCategoryAction / updateTrxCategoryAction",
+      title: "Crear o actualizar categoría",
+      summary:
+        "Define categorías dinámicas `INCOME` o `EXPENSE`. Si incluye `id`, actualiza la categoría existente.",
+      tier: "Esencial",
+      permissions: ["trx:categories.manage"],
+      validationRules: [
+        "`name` obligatorio; no duplica nombre+tipo dentro de la misma organización.",
+        "`kind`: `INCOME` | `EXPENSE`.",
+      ],
+      defaultPayload: {
+        kind: "EXPENSE",
+        name: "Servicios básicos",
+        description: "Energía eléctrica, agua e internet operativo",
+      },
+      execute: async (payload) => {
+        const id = asOptionalString(payload.id);
+        if (id) {
+          return updateTrxCategoryAction(id, {
+            name: asOptionalString(payload.name),
+            description:
+              payload.description === null
+                ? null
+                : asOptionalString(payload.description),
+            isActive: asBoolean(payload.isActive),
+          });
+        }
+        return createTrxCategoryAction({
+          kind: (asOptionalString(payload.kind) ?? "EXPENSE") as CategoryKind,
+          name: asString(payload.name),
+          description: asNullableString(payload.description),
+        });
+      },
+    },
+    {
+      id: "trx-core.config-manage",
+      groupId: "accounts",
+      method: "PATCH",
+      path: "/api/trx/config",
+      actionName: "upsertTrxConfigAction",
+      title: "Actualizar configuración TRX_CONFIG",
+      summary:
+        "Actualiza los interruptores operativos por organización sincronizados con la pestaña Matriz Comercial.",
+      tier: "Pro",
+      permissions: ["trx:config.manage"],
+      validationRules: [
+        "`defaultTaxRate` entre `0` y `100`.",
+        "`orderCodePrefix` entre 2 y 10 caracteres.",
+      ],
+      defaultPayload: {
+        allowPartialPayments: true,
+        requireOpenSession: false,
+        allowVoidAfterClose: false,
+        enableSellerTracking: true,
+        enableTax: false,
+        defaultTaxRate: 13,
+        orderCodePrefix: "TRX",
+      },
+      execute: async (payload) => {
+        return upsertTrxConfigAction({
+          allowPartialPayments: asBoolean(payload.allowPartialPayments),
+          requireOpenSession: asBoolean(payload.requireOpenSession),
+          allowVoidAfterClose: asBoolean(payload.allowVoidAfterClose),
+          enableSellerTracking: asBoolean(payload.enableSellerTracking),
+          enableTax: asBoolean(payload.enableTax),
+          defaultTaxRate: asOptionalNumber(payload.defaultTaxRate),
+          defaultCurrency: asOptionalString(payload.defaultCurrency) as
+            | TrxCurrency
+            | undefined,
+          orderCodePrefix: asOptionalString(payload.orderCodePrefix),
+        });
+      },
+    },
+
+    // --- Grupo 2: Turnos y Arqueo (2) ---
+    {
+      id: "trx-core.sessions-open",
+      groupId: "sessions",
+      method: "POST",
+      path: "/api/trx/sessions/open",
+      actionName: "openTrxSessionAction",
+      title: "Abrir sesión o turno de caja",
+      summary:
+        "Inicia un turno `OPEN` garantizando que no existan 2 sesiones abiertas en la misma `accountId`.",
+      tier: "Control",
+      permissions: ["trx:sessions.open"],
+      validationRules: [
+        "Devuelve `409 Conflict` (`SESSION_ALREADY_OPEN`) si la cuenta ya tiene turno abierto.",
+        "`openingAmount >= 0`.",
+      ],
+      defaultPayload: {
+        accountId: SEED_IDS.pettyCash,
+        openingAmount: 400,
+        notes: "Apertura turno tarde — Caja Chica",
+      },
+      execute: async (payload) =>
+        openTrxSessionAction({
+          accountId: asString(payload.accountId),
+          openingAmount: asNumber(payload.openingAmount, 0),
+          notes: asNullableString(payload.notes),
+        }),
+    },
+    {
+      id: "trx-core.sessions-close",
+      groupId: "sessions",
+      method: "POST",
+      path: "/api/trx/sessions/:id/close",
+      actionName: "closeTrxSessionAction",
+      title: "Cerrar caja y ejecutar arqueo",
+      summary:
+        "Recalcula `expectedBalance` en servidor desde movimientos y transferencias reales y calcula `difference` (`BALANCED` | `OVERAGE` | `SHORTAGE`).",
+      tier: "Control",
+      permissions: ["trx:sessions.close"],
+      validationRules: [
+        "Requiere `sessionId` en estado `OPEN` y `actualBalance >= 0`.",
+        "Ignora cualquier `expectedBalance` enviado desde cliente.",
+      ],
+      defaultPayload: {
+        sessionId: SEED_IDS.openSession,
+        actualBalance: 1045,
+        notes: "Arqueo de cierre turno mañana conforme",
+      },
+      execute: async (payload) =>
+        closeTrxSessionAction({
+          sessionId: asString(payload.sessionId),
+          actualBalance: asNumber(payload.actualBalance, -1),
+          notes: asNullableString(payload.notes),
+        }),
+    },
+
+    // --- Grupo 3: Órdenes y Pedidos (4) ---
+    {
+      id: "trx-core.orders-create",
+      groupId: "orders",
+      method: "POST",
+      path: "/api/trx/orders",
+      actionName: "createTrxOrderWithPaymentsAction",
+      title: "Crear orden con pagos mixtos iniciales",
+      summary:
+        "Genera código secuencial `TRX-YYYY-XXXX`, recalcula totales en servidor y procesa `initialPayments[]` de forma idempotente.",
+      tier: "Esencial",
+      permissions: ["trx:orders.create"],
+      validationRules: [
+        "Requiere mínimo 1 ítem (`quantity > 0`, `unitPrice >= 0`) e `idempotencyKey` no vacío.",
+        "Respeta `allowPartialPayments`, `requireOpenSession` y `enableTax` de `TRX_CONFIG`.",
+        "Reenviar la misma `idempotencyKey` devuelve `replayedFromIdempotency: true` sin duplicar.",
+      ],
+      defaultPayload: {
+        customerName: "Comercial El Prado",
+        categoryId: SEED_IDS.catSales,
+        sessionId: SEED_IDS.openSession,
+        idempotencyKey: "ord-swagger-mix-001",
+        notes: "Venta con pago mixto Efectivo + QR",
+        items: [
+          {
+            description: "Paquete operativo estándar",
+            quantity: 2,
+            unitPrice: 250,
+            discountAmount: 20,
+          },
+          {
+            description: "Instalación en sitio",
+            quantity: 1,
+            unitPrice: 120,
+            discountAmount: 0,
+          },
+        ],
+        initialPayments: [
+          {
+            accountId: SEED_IDS.cashMain,
+            sessionId: SEED_IDS.openSession,
+            method: "CASH",
+            amount: 350,
+          },
+          {
+            accountId: SEED_IDS.qrBank,
+            method: "QR",
+            amount: 250,
+          },
+        ],
+      },
+      presets: [
+        {
+          label: "Pago mixto completo",
+          payload: {
+            customerName: "Comercial El Prado",
+            categoryId: SEED_IDS.catSales,
+            sessionId: SEED_IDS.openSession,
+            idempotencyKey: "ord-swagger-mix-001",
+            notes: "Venta con pago mixto Efectivo + QR",
+            items: [
+              {
+                description: "Paquete operativo estándar",
+                quantity: 2,
+                unitPrice: 250,
+                discountAmount: 20,
+              },
+              {
+                description: "Instalación en sitio",
+                quantity: 1,
+                unitPrice: 120,
+                discountAmount: 0,
+              },
+            ],
+            initialPayments: [
+              {
+                accountId: SEED_IDS.cashMain,
+                sessionId: SEED_IDS.openSession,
+                method: "CASH",
+                amount: 350,
+              },
+              {
+                accountId: SEED_IDS.qrBank,
+                method: "QR",
+                amount: 250,
+              },
+            ],
+          },
+        },
+        {
+          label: "Abono parcial (prueba switch)",
+          payload: {
+            customerName: "Taller Central",
+            categoryId: SEED_IDS.catSales,
+            sessionId: SEED_IDS.openSession,
+            idempotencyKey: "ord-swagger-partial-002",
+            notes: "Anticipo del 40% para probar allowPartialPayments",
+            items: [
+              {
+                description: "Contrato mensual de soporte",
+                quantity: 1,
+                unitPrice: 500,
+                discountAmount: 0,
+              },
+            ],
+            initialPayments: [
+              {
+                accountId: SEED_IDS.cashMain,
+                sessionId: SEED_IDS.openSession,
+                method: "CASH",
+                amount: 200,
+              },
+            ],
+          },
+        },
+      ],
+      execute: async (payload) => {
+        const rawItems = Array.isArray(payload.items) ? payload.items : [];
+        const rawPayments = Array.isArray(payload.initialPayments)
+          ? payload.initialPayments
+          : [];
+
+        const items: CreateOrderItemInput[] = rawItems.map((entry) => {
+          const obj = (entry ?? {}) as Record<string, unknown>;
+          return {
+            description: asString(obj.description),
+            quantity: asNumber(obj.quantity, 0),
+            unitPrice: asNumber(obj.unitPrice, 0),
+            discountAmount: asOptionalNumber(obj.discountAmount),
+            taxRate: asOptionalNumber(obj.taxRate),
+          };
+        });
+
+        const initialPayments: InitialPaymentInput[] = rawPayments.map(
+          (entry) => {
+            const obj = (entry ?? {}) as Record<string, unknown>;
+            return {
+              accountId: asString(obj.accountId),
+              sessionId: asNullableString(obj.sessionId),
+              method: (asOptionalString(obj.method) ?? "CASH") as PaymentMethod,
+              amount: asNumber(obj.amount, 0),
+              referenceCode: asNullableString(obj.referenceCode),
+              notes: asNullableString(obj.notes),
+              idempotencyKey: asOptionalString(obj.idempotencyKey),
+            };
+          }
+        );
+
+        return createTrxOrderWithPaymentsAction({
+          customerName: asNullableString(payload.customerName),
+          customerRefId: asNullableString(payload.customerRefId),
+          sellerId: asNullableString(payload.sellerId),
+          categoryId: asNullableString(payload.categoryId),
+          sessionId: asNullableString(payload.sessionId),
+          globalDiscount: asOptionalNumber(payload.globalDiscount),
+          dueDate: asNullableString(payload.dueDate),
+          notes: asNullableString(payload.notes),
+          idempotencyKey: asString(payload.idempotencyKey),
+          items,
+          initialPayments,
+        });
+      },
+    },
+    {
+      id: "trx-core.orders-list",
+      groupId: "orders",
+      method: "GET",
+      path: "/api/trx/orders",
+      actionName: "listTrxOrdersAction",
+      title: "Listar y filtrar órdenes",
+      summary:
+        "Consulta órdenes paginadas filtrables por `paymentStatus`, texto de búsqueda y rango de fechas.",
+      tier: "Esencial",
+      permissions: ["trx:orders.read"],
+      validationRules: [
+        "Soporta filtro `paymentStatus`: `PENDING`, `PARTIAL`, `PAID`, `VOIDED`.",
+      ],
+      defaultPayload: {
+        paymentStatus: ["PENDING", "PARTIAL", "PAID"],
+        search: "",
+        limit: 20,
+        offset: 0,
+      },
+      execute: async (payload) => {
+        const statuses = Array.isArray(payload.paymentStatus)
+          ? (payload.paymentStatus.filter(
+              (s): s is string => typeof s === "string"
+            ) as OrderPaymentStatus[])
+          : undefined;
+        return listTrxOrdersAction({
+          paymentStatus: statuses,
+          search: asOptionalString(payload.search),
+          dateFrom: asOptionalString(payload.dateFrom),
+          dateTo: asOptionalString(payload.dateTo),
+          limit: asOptionalNumber(payload.limit) ?? 20,
+          offset: asOptionalNumber(payload.offset) ?? 0,
+        });
+      },
+    },
+    {
+      id: "trx-core.orders-detail",
+      groupId: "orders",
+      method: "GET",
+      path: "/api/trx/orders/:id",
+      actionName: "getTrxOrderByIdAction",
+      title: "Ver detalle completo de orden",
+      summary:
+        "Devuelve cabecera, `items[]` y `payments[]` asociados a una orden específica.",
+      tier: "Esencial",
+      permissions: ["trx:orders.read"],
+      validationRules: ["Devuelve `404 Not Found` si `orderId` no existe."],
+      defaultPayload: {
+        orderId: SEED_IDS.orderPaid,
+      },
+      execute: async (payload) =>
+        getTrxOrderByIdAction(asString(payload.orderId)),
+    },
+    {
+      id: "trx-core.receivables-list",
+      groupId: "orders",
+      method: "GET",
+      path: "/api/trx/receivables",
+      actionName: "listTrxReceivablesAction",
+      title: "Listar cuentas por cobrar",
+      summary:
+        "Consolida órdenes activas en estado `PENDING` o `PARTIAL` con `balanceDue > 0`.",
+      tier: "Control",
+      permissions: ["trx:receivables.read"],
+      validationRules: ["No requiere parámetros obligatorios."],
+      defaultPayload: {},
+      execute: async () => listTrxReceivablesAction(),
+    },
+
+    // --- Grupo 4: Pagos, Transferencias y Reembolsos (4) ---
+    {
+      id: "trx-core.payments-register",
+      groupId: "payments",
+      method: "POST",
+      path: "/api/trx/payments",
+      actionName: "registerTrxPaymentAction",
+      title: "Registrar cobro, abono o gasto",
+      summary:
+        "Inserta un movimiento real `IN`/`OUT` con `idempotencyKey`, actualiza la cuenta y recalcula la orden asociada.",
+      tier: "Esencial",
+      permissions: ["trx:payments.create"],
+      validationRules: [
+        "Requiere `amount > 0` e `idempotencyKey` no vacío.",
+        "Bloquea sobrepagos (`amount > balanceDue`) y órdenes `VOIDED`.",
+        "Respeta `allowPartialPayments` y `requireOpenSession`.",
+      ],
+      defaultPayload: {
+        orderId: SEED_IDS.orderPartial,
+        accountId: SEED_IDS.qrBank,
+        direction: "IN",
+        method: "QR",
+        amount: 200,
+        referenceCode: "QR-77120",
+        notes: "Abono parcial desde Swagger Explorer",
+        idempotencyKey: "pay-swagger-001",
+      },
+      presets: [
+        {
+          label: "Abono parcial (200 Bs.)",
+          payload: {
+            orderId: SEED_IDS.orderPartial,
+            accountId: SEED_IDS.qrBank,
+            direction: "IN",
+            method: "QR",
+            amount: 200,
+            referenceCode: "QR-77120",
+            notes: "Abono parcial desde Swagger Explorer",
+            idempotencyKey: "pay-swagger-001",
+          },
+        },
+        {
+          label: "Gasto operativo (OUT)",
+          payload: {
+            orderId: null,
+            accountId: SEED_IDS.cashMain,
+            sessionId: SEED_IDS.openSession,
+            categoryId: SEED_IDS.catExpense,
+            direction: "OUT",
+            method: "CASH",
+            amount: 65,
+            referenceCode: "EGR-SWAG-01",
+            notes: "Mensajería urbana",
+            idempotencyKey: "pay-swagger-out-002",
+          },
+        },
+      ],
+      execute: async (payload) =>
+        registerTrxPaymentAction({
+          orderId: asNullableString(payload.orderId),
+          accountId: asString(payload.accountId),
+          sessionId: asNullableString(payload.sessionId),
+          categoryId: asNullableString(payload.categoryId),
+          direction: (asOptionalString(payload.direction) ??
+            "IN") as PaymentDirection,
+          method: (asOptionalString(payload.method) ?? "CASH") as PaymentMethod,
+          amount: asNumber(payload.amount, 0),
+          referenceCode: asNullableString(payload.referenceCode),
+          notes: asNullableString(payload.notes),
+          idempotencyKey: asString(payload.idempotencyKey),
+        }),
+    },
+    {
+      id: "trx-core.payments-void",
+      groupId: "payments",
+      method: "POST",
+      path: "/api/trx/payments/:id/void",
+      actionName: "voidTrxPaymentAction",
+      title: "Anular pago (Soft-Void)",
+      summary:
+        "Marca el pago como `VOIDED` sin borrarlo, revierte saldo de cuenta y recalcula la orden asociada.",
+      tier: "Control",
+      permissions: ["trx:payments.void"],
+      validationRules: [
+        "`reason` obligatorio con al menos 5 caracteres.",
+        "Bloquea doble anulación (`PAYMENT_ALREADY_VOIDED`).",
+        "Bloquea si la sesión está `CLOSED` y `allowVoidAfterClose` es `false`.",
+      ],
+      defaultPayload: {
+        paymentId: SEED_IDS.payCash2,
+        reason: "Comprobante duplicado en turno mañana",
+      },
+      execute: async (payload) =>
+        voidTrxPaymentAction(
+          asString(payload.paymentId),
+          asString(payload.reason)
+        ),
+    },
+    {
+      id: "trx-core.payments-refund",
+      groupId: "payments",
+      method: "POST",
+      path: "/api/trx/payments/:id/refund",
+      actionName: "refundTrxPaymentAction",
+      title: "Emitir reembolso vinculado",
+      summary:
+        "Crea un movimiento `OUT` enlazado por `referencePaymentId` al pago original `IN`, manteniendo historial intacto.",
+      tier: "Pro",
+      permissions: ["trx:payments.refund"],
+      validationRules: [
+        "El pago origen debe ser `IN` y estar `POSTED`.",
+        "El monto no puede superar el importe del pago original.",
+        "Requiere `idempotencyKey`.",
+      ],
+      defaultPayload: {
+        paymentId: SEED_IDS.payQr1,
+        accountId: SEED_IDS.qrBank,
+        method: "TRANSFER",
+        amount: 100,
+        referenceCode: "REF-SWAG-01",
+        notes: "Devolución parcial acordada con cliente",
+        idempotencyKey: "refund-swagger-001",
+      },
+      execute: async (payload) =>
+        refundTrxPaymentAction(asString(payload.paymentId), {
+          accountId: asOptionalString(payload.accountId),
+          sessionId: asNullableString(payload.sessionId),
+          method: asOptionalString(payload.method) as PaymentMethod | undefined,
+          amount: asNumber(payload.amount, 0),
+          referenceCode: asNullableString(payload.referenceCode),
+          notes: asNullableString(payload.notes),
+          idempotencyKey: asString(payload.idempotencyKey),
+        }),
+    },
+    {
+      id: "trx-core.transfers-create",
+      groupId: "payments",
+      method: "POST",
+      path: "/api/trx/transfers",
+      actionName: "transferTrxBetweenAccountsAction",
+      title: "Transferir entre cuentas internas",
+      summary:
+        "Mueve saldo entre dos cuentas distintas sin inflar totales de ingresos ni gastos operativos.",
+      tier: "Control",
+      permissions: ["trx:transfers.create"],
+      validationRules: [
+        "`fromAccountId` debe ser distinto a `toAccountId`.",
+        "`amount > 0` e `idempotencyKey` no vacío.",
+      ],
+      defaultPayload: {
+        fromAccountId: SEED_IDS.cashMain,
+        toAccountId: SEED_IDS.pettyCash,
+        fromSessionId: SEED_IDS.openSession,
+        amount: 120,
+        referenceCode: "TRF-SWAG-01",
+        notes: "Reposición de caja chica",
+        idempotencyKey: "trf-swagger-001",
+      },
+      execute: async (payload) =>
+        transferTrxBetweenAccountsAction({
+          fromAccountId: asString(payload.fromAccountId),
+          toAccountId: asString(payload.toAccountId),
+          fromSessionId: asNullableString(payload.fromSessionId),
+          toSessionId: asNullableString(payload.toSessionId),
+          amount: asNumber(payload.amount, 0),
+          referenceCode: asNullableString(payload.referenceCode),
+          notes: asNullableString(payload.notes),
+          idempotencyKey: asString(payload.idempotencyKey),
+        }),
+    },
+
+    // --- Grupo 5: Reportes y Auditoría (3) ---
+    {
+      id: "trx-core.daily-summary",
+      groupId: "reports",
+      method: "GET",
+      path: "/api/trx/reports/daily",
+      actionName: "getTrxDailyReportAction",
+      title: "Obtener resumen diario de caja",
+      summary:
+        "Devuelve ingresos, egresos, flujo neto, transferencias y desglose por `CASH`, `QR`, `TRANSFER` y `CARD`.",
+      tier: "Control",
+      permissions: ["trx:reports.read"],
+      validationRules: [
+        "`date` en formato `YYYY-MM-DD`.",
+        "`accountId` opcional para filtrar por una sola cuenta.",
+      ],
+      defaultPayload: {
+        date: today,
+        accountId: "",
+      },
+      execute: async (payload) =>
+        getTrxDailyReportAction(
+          asOptionalString(payload.date) ?? today,
+          asOptionalString(payload.accountId)
+        ),
+    },
+    {
+      id: "trx-core.audit-log",
+      groupId: "reports",
+      method: "GET",
+      path: "/api/trx/audit-log",
+      actionName: "listTrxAuditLogAction",
+      title: "Inspeccionar bitácora inmutable",
+      summary:
+        "Lista eventos de `trx_audit_log` con snapshots `beforeData`/`afterData`, actor y motivo.",
+      tier: "Pro",
+      permissions: ["trx:audit.read"],
+      validationRules: [
+        "Filtros opcionales: `entityType`, `action`, `limit`.",
+      ],
+      defaultPayload: {
+        entityType: "",
+        action: "",
+        limit: 25,
+      },
+      execute: async (payload) =>
+        listTrxAuditLogAction({
+          entityType: asOptionalString(payload.entityType) as
+            | TrxAuditEntityType
+            | undefined,
+          action: asOptionalString(payload.action) as
+            | TrxAuditAction
+            | undefined,
+          limit: asOptionalNumber(payload.limit) ?? 25,
+        }),
+    },
+    {
+      id: "trx-core.export-ledger",
+      groupId: "reports",
+      method: "GET",
+      path: "/api/trx/reports/export",
+      actionName: "getTrxSummaryReportAction",
+      title: "Exportar libro consolidado",
+      summary:
+        "Genera el reporte consolidado por rango de fechas, cuentas y saldos por cobrar en formato estructurado.",
+      tier: "Pro",
+      permissions: ["trx:reports.export"],
+      validationRules: [
+        "`dateFrom` y `dateTo` en formato `YYYY-MM-DD`.",
+        "`accountId` opcional.",
+      ],
+      defaultPayload: {
+        dateFrom: monthStart,
+        dateTo: today,
+        accountId: "",
+      },
+      execute: async (payload) =>
+        getTrxSummaryReportAction(
+          asOptionalString(payload.dateFrom) ?? monthStart,
+          asOptionalString(payload.dateTo) ?? today,
+          asOptionalString(payload.accountId)
+        ),
+    },
+  ];
 }
 
 export function TrxLabView({
@@ -225,493 +992,218 @@ export function TrxLabView({
     onTabChange?.(tab);
   };
 
-  // Estado hidratado desde actions.ts (mock en memoria)
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    type: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const endpoints = useMemo(() => buildEndpointSpecs(), []);
 
+  // Estado UI del explorador Swagger
+  const [searchQuery, setSearchQuery] = useState("");
+  const [tierFilter, setTierFilter] = useState<"Todos" | TierLabel>("Todos");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [expandedId, setExpandedId] = useState<string>("trx-core.orders-create");
+  const [payloadDrafts, setPayloadDrafts] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const ep of endpoints) {
+      initial[ep.id] = JSON.stringify(ep.defaultPayload, null, 2);
+    }
+    return initial;
+  });
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, ExecutionResultState>>(
+    {}
+  );
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [resettingMock, setResettingMock] = useState(false);
+
+  // Estado de configuración (sincronizado entre Pestaña 1 PATCH /config y Pestaña 2 switches)
   const [config, setConfig] = useState<TrxConfigRecord>({
     orgId: "mock",
     ...DEFAULT_TRX_CONFIG,
     createdAt: "",
     updatedAt: "",
   });
-  const [accounts, setAccounts] = useState<readonly TrxAccount[]>([]);
-  const [categories, setCategories] = useState<readonly TrxCategory[]>([]);
-  const [sessions, setSessions] = useState<readonly TrxCashSession[]>([]);
-  const [openSessionSummary, setOpenSessionSummary] =
-    useState<CashSessionSummary | null>(null);
-  const [orders, setOrders] = useState<readonly TrxOrder[]>([]);
-  const [payments, setPayments] = useState<readonly TrxPayment[]>([]);
-  const [transfers, setTransfers] = useState<readonly TrxTransfer[]>([]);
-  const [receivables, setReceivables] = useState<readonly TrxOrder[]>([]);
-  const [dailyReport, setDailyReport] = useState<DailyReportResult | null>(
-    null
-  );
-
-  // Panel de acciones rápidas
-  const [actionMode, setActionMode] = useState<QuickActionMode>("order");
-
-  // Formulario: Nueva orden con pago mixto
-  const [orderCustomer, setOrderCustomer] = useState("Comercial La Cumbre");
-  const [orderCategoryId, setOrderCategoryId] = useState("");
-  const [orderNotes, setOrderNotes] = useState("");
-  const [orderItems, setOrderItems] = useState<OrderDraftItem[]>([
-    {
-      id: "item-1",
-      description: "Servicio técnico integral",
-      quantity: "1",
-      unitPrice: "450",
-      discountAmount: "0",
-    },
-    {
-      id: "item-2",
-      description: "Kit de repuestos certificados",
-      quantity: "2",
-      unitPrice: "125",
-      discountAmount: "20",
-    },
-  ]);
-  const [cashAccountId, setCashAccountId] = useState("");
-  const [cashAmount, setCashAmount] = useState("400");
-  const [qrAccountId, setQrAccountId] = useState("");
-  const [qrAmount, setQrAmount] = useState("280");
-
-  // Formulario: Registrar pago / abono / gasto
-  const [payDirection, setPayDirection] = useState<PaymentDirection>("IN");
-  const [payOrderId, setPayOrderId] = useState("");
-  const [payAccountId, setPayAccountId] = useState("");
-  const [payCategoryId, setPayCategoryId] = useState("");
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
-  const [payAmount, setPayAmount] = useState("200");
-  const [payReference, setPayReference] = useState("");
-  const [payNotes, setPayNotes] = useState("");
-
-  // Formulario: Transferencia entre cajas
-  const [transferFromId, setTransferFromId] = useState("");
-  const [transferToId, setTransferToId] = useState("");
-  const [transferAmount, setTransferAmount] = useState("100");
-  const [transferNotes, setTransferNotes] = useState(
-    "Traslado interno de efectivo"
-  );
-
-  // Formulario: Soft-void
-  const [voidPaymentId, setVoidPaymentId] = useState("");
-  const [voidReason, setVoidReason] = useState("");
-
-  // Formulario: Sesión de caja (apertura / cierre + arqueo)
-  const [sessionAccountId, setSessionAccountId] = useState("");
-  const [openingAmountInput, setOpeningAmountInput] = useState("500");
-  const [actualBalanceInput, setActualBalanceInput] = useState("");
-  const [sessionNotes, setSessionNotes] = useState("");
-  const [lastArqueoMessage, setLastArqueoMessage] = useState<string | null>(
-    null
-  );
-
-  // Pestaña 2: tasa de impuesto editable
   const [taxRateDraft, setTaxRateDraft] = useState("13");
+  const [savingConfig, setSavingConfig] = useState(false);
 
   // Pestaña 3: SQL viewer
   const [activeSqlFile, setActiveSqlFile] = useState<SqlFileKey>("schema");
   const [copiedSqlKey, setCopiedSqlKey] = useState<SqlFileKey | null>(null);
 
+  const loadConfig = useCallback(async () => {
+    const res = await getTrxConfigAction();
+    if (res.ok) {
+      setConfig(res.data);
+      setTaxRateDraft(
+        res.data.defaultTaxRate > 0 ? String(res.data.defaultTaxRate) : "13"
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadConfig();
+  }, [loadConfig]);
+
   const notify = useCallback(
-    (text: string, type: "ok" | "error" = "ok") => {
-      setFeedback({ type, text });
-      onNotify?.(text);
+    (msg: string) => {
+      onNotify?.(msg);
     },
     [onNotify]
   );
 
-  const loadSnapshot = useCallback(async () => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const [
-      cfgRes,
-      accRes,
-      catRes,
-      sessRes,
-      ordRes,
-      payRes,
-      trfRes,
-      recRes,
-      dayRes,
-    ] = await Promise.all([
-      getTrxConfigAction(),
-      listTrxAccountsAction(),
-      listTrxCategoriesAction(),
-      listTrxSessionsAction({ limit: 20 }),
-      listTrxOrdersAction({ limit: 30 }),
-      listTrxPaymentsAction({ limit: 30 }),
-      listTrxTransfersAction(),
-      listTrxReceivablesAction(),
-      getTrxDailyReportAction(todayIso),
-    ]);
-
-    if (cfgRes.ok) {
-      setConfig(cfgRes.data);
-      setTaxRateDraft(
-        cfgRes.data.defaultTaxRate > 0 ? String(cfgRes.data.defaultTaxRate) : "13"
-      );
-    }
-    if (accRes.ok) {
-      setAccounts(accRes.data);
-      const cashAcc = accRes.data.find((a) => a.type === "CASH") ?? accRes.data[0];
-      const qrAcc =
-        accRes.data.find((a) => a.type === "QR") ??
-        accRes.data[1] ??
-        accRes.data[0];
-      const thirdAcc = accRes.data[2] ?? qrAcc ?? cashAcc;
-
-      setCashAccountId((prev) => prev || cashAcc?.id || "");
-      setQrAccountId((prev) => prev || qrAcc?.id || "");
-      setPayAccountId((prev) => prev || cashAcc?.id || "");
-      setTransferFromId((prev) => prev || cashAcc?.id || "");
-      setTransferToId((prev) => prev || thirdAcc?.id || "");
-      setSessionAccountId((prev) => prev || cashAcc?.id || "");
-    }
-    if (catRes.ok) {
-      setCategories(catRes.data);
-      const firstIncome = catRes.data.find((c) => c.kind === "INCOME");
-      setOrderCategoryId((prev) => prev || firstIncome?.id || "");
-      setPayCategoryId((prev) => prev || firstIncome?.id || "");
-    }
-    if (sessRes.ok) {
-      setSessions(sessRes.data);
-      const activeOpen = sessRes.data.find((s) => s.status === "OPEN");
-      if (activeOpen) {
-        const sumRes = await getTrxSessionSummaryAction(activeOpen.id);
-        if (sumRes.ok) {
-          setOpenSessionSummary(sumRes.data);
-          setActualBalanceInput((prev) =>
-            prev.length > 0 ? prev : String(sumRes.data.expectedAmount)
-          );
-        }
+  const copyText = useCallback(
+    (text: string, successMsg: string, indicatorKey: string, isSql = false) => {
+      if (onCopy) {
+        onCopy(text, successMsg);
+      } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+        void navigator.clipboard.writeText(text);
+        notify(successMsg);
+      }
+      if (isSql) {
+        setCopiedSqlKey(indicatorKey as SqlFileKey);
+        window.setTimeout(() => setCopiedSqlKey(null), 1800);
       } else {
-        setOpenSessionSummary(null);
+        setCopiedId(indicatorKey);
+        window.setTimeout(() => setCopiedId(null), 1800);
       }
-    }
-    if (ordRes.ok) setOrders(ordRes.data.items);
-    if (payRes.ok) {
-      setPayments(payRes.data.items);
-      const firstPosted = payRes.data.items.find((p) => p.status === "POSTED");
-      setVoidPaymentId((prev) =>
-        prev &&
-        payRes.data.items.some((p) => p.id === prev && p.status === "POSTED")
-          ? prev
-          : firstPosted?.id ?? ""
-      );
-    }
-    if (trfRes.ok) setTransfers(trfRes.data);
-    if (recRes.ok) setReceivables(recRes.data);
-    if (dayRes.ok) setDailyReport(dayRes.data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const run = async () => {
-      if (!active) return;
-      await loadSnapshot();
-    };
-    void run();
-    return () => {
-      active = false;
-    };
-  }, [loadSnapshot]);
-
-  const accountById = useMemo(
-    () => new Map(accounts.map((a) => [a.id, a])),
-    [accounts]
+    },
+    [onCopy, notify]
   );
 
-  const openSessionByAccount = useMemo(() => {
-    const map = new Map<string, TrxCashSession>();
-    for (const s of sessions) {
-      if (s.status === "OPEN") {
-        map.set(s.accountId, s);
+  const filteredEndpoints = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return endpoints.filter((ep) => {
+      const matchTier = tierFilter === "Todos" || ep.tier === tierFilter;
+      const matchQuery =
+        q.length === 0 ||
+        ep.path.toLowerCase().includes(q) ||
+        ep.title.toLowerCase().includes(q) ||
+        ep.actionName.toLowerCase().includes(q) ||
+        ep.method.toLowerCase().includes(q);
+      return matchTier && matchQuery;
+    });
+  }, [endpoints, searchQuery, tierFilter]);
+
+  const handleResetJson = (ep: EndpointSpec, presetPayload?: Record<string, unknown>) => {
+    const source = presetPayload ?? ep.defaultPayload;
+    setPayloadDrafts((prev) => ({
+      ...prev,
+      [ep.id]: JSON.stringify(source, null, 2),
+    }));
+  };
+
+  const handleExecute = async (ep: EndpointSpec) => {
+    const rawDraft = payloadDrafts[ep.id] ?? "{}";
+    let parsedPayload: Record<string, unknown>;
+
+    const start = performance.now();
+    try {
+      const candidate: unknown = rawDraft.trim() ? JSON.parse(rawDraft) : {};
+      if (
+        candidate === null ||
+        typeof candidate !== "object" ||
+        Array.isArray(candidate)
+      ) {
+        setResults((prev) => ({
+          ...prev,
+          [ep.id]: {
+            statusCode: 400,
+            statusText: "Bad Request",
+            ok: false,
+            latencyMs: Math.round(performance.now() - start),
+            body: JSON.stringify(
+              {
+                ok: false,
+                code: "INVALID_JSON_OBJECT",
+                message: "El cuerpo JSON debe ser un objeto válido ({ ... }).",
+              },
+              null,
+              2
+            ),
+          },
+        }));
+        return;
       }
+      parsedPayload = candidate as Record<string, unknown>;
+    } catch (err) {
+      setResults((prev) => ({
+        ...prev,
+        [ep.id]: {
+          statusCode: 400,
+          statusText: "Bad Request",
+          ok: false,
+          latencyMs: Math.round(performance.now() - start),
+          body: JSON.stringify(
+            {
+              ok: false,
+              code: "JSON_PARSE_ERROR",
+              message:
+                err instanceof Error ? err.message : "Error de sintaxis JSON.",
+            },
+            null,
+            2
+          ),
+        },
+      }));
+      return;
     }
-    return map;
-  }, [sessions]);
 
-  const primaryOpenSession = useMemo(
-    () => sessions.find((s) => s.status === "OPEN") ?? null,
-    [sessions]
-  );
+    setRunningId(ep.id);
+    try {
+      const res = await ep.execute(parsedPayload);
+      const latencyMs = Math.max(1, Math.round(performance.now() - start));
 
-  const selectedAccountOpenSession = useMemo(
-    () => openSessionByAccount.get(sessionAccountId) ?? null,
-    [openSessionByAccount, sessionAccountId]
-  );
+      if (!res.ok) {
+        const http = mapErrorToHttpStatus(res.code);
+        setResults((prev) => ({
+          ...prev,
+          [ep.id]: {
+            statusCode: http.status,
+            statusText: http.text,
+            ok: false,
+            latencyMs,
+            body: JSON.stringify(res, null, 2),
+          },
+        }));
+        return;
+      }
 
-  // Cálculo en vivo para la orden usando domain/calculations.ts
-  const parsedOrderItems = useMemo(
-    () =>
-      orderItems.map((item) => ({
-        description: item.description.trim(),
-        quantity: Number(item.quantity) || 0,
-        unitPrice: Number(item.unitPrice) || 0,
-        discountAmount: Number(item.discountAmount) || 0,
-      })),
-    [orderItems]
-  );
+      const dataObj =
+        res.data && typeof res.data === "object"
+          ? (res.data as Record<string, unknown>)
+          : null;
+      const isReplay = dataObj?.replayedFromIdempotency === true;
 
-  const liveOrderTotals = useMemo(
-    () => calculateOrderTotals(parsedOrderItems, 0, config),
-    [parsedOrderItems, config]
-  );
+      if (ep.id === "trx-core.config-manage") {
+        await loadConfig();
+      }
 
-  const liveInitialPaid = useMemo(() => {
-    const c = Math.max(0, Number(cashAmount) || 0);
-    const q = Math.max(0, Number(qrAmount) || 0);
-    return roundMoney(c + q);
-  }, [cashAmount, qrAmount]);
-
-  const liveOrderBalanceDue = useMemo(
-    () => Math.max(0, roundMoney(liveOrderTotals.totalAmount - liveInitialPaid)),
-    [liveOrderTotals.totalAmount, liveInitialPaid]
-  );
-
-  // Cálculo en vivo del arqueo si hay sesión abierta
-  const liveArqueo = useMemo(() => {
-    if (!openSessionSummary) return null;
-    const counted = Number(actualBalanceInput);
-    if (!Number.isFinite(counted) || actualBalanceInput.trim() === "") {
-      return null;
+      setResults((prev) => ({
+        ...prev,
+        [ep.id]: {
+          statusCode: 200,
+          statusText: "OK",
+          ok: true,
+          latencyMs,
+          body: JSON.stringify(res, null, 2),
+          note: isReplay
+            ? "Replay idempotente (registro previo devuelto sin duplicar)"
+            : undefined,
+        },
+      }));
+    } finally {
+      setRunningId(null);
     }
-    return calculateCashArqueo(openSessionSummary.expectedAmount, counted);
-  }, [openSessionSummary, actualBalanceInput]);
+  };
 
-  const totalReceivableAmount = useMemo(
-    () => receivables.reduce((acc, o) => roundMoney(acc + o.balanceDue), 0),
-    [receivables]
-  );
-
-  const currency = config.defaultCurrency;
-
-  // ---------------------------------------------------------------------------
-  // Handlers de mutación contra actions.ts
-  // ---------------------------------------------------------------------------
-  const handleResetDemo = async () => {
-    setBusy(true);
+  const handleResetMock = async () => {
+    setResettingMock(true);
     try {
       await resetTrxMockStateAction();
-      setActualBalanceInput("");
-      setLastArqueoMessage(null);
-      await loadSnapshot();
-      notify("Estado de demostración reiniciado con los datos iniciales.");
+      setResults({});
+      await loadConfig();
+      notify("Estado mock reiniciado a los datos semilla iniciales.");
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCreateOrder = async () => {
-    setBusy(true);
-    try {
-      const cashVal = roundMoney(Number(cashAmount) || 0);
-      const qrVal = roundMoney(Number(qrAmount) || 0);
-      const initialPayments = [];
-
-      if (cashVal > 0 && cashAccountId) {
-        initialPayments.push({
-          accountId: cashAccountId,
-          sessionId: openSessionByAccount.get(cashAccountId)?.id ?? null,
-          method: "CASH" as const,
-          amount: cashVal,
-          notes: "Pago en efectivo (Sandbox /lab)",
-        });
-      }
-      if (qrVal > 0 && qrAccountId) {
-        initialPayments.push({
-          accountId: qrAccountId,
-          sessionId: openSessionByAccount.get(qrAccountId)?.id ?? null,
-          method: "QR" as const,
-          amount: qrVal,
-          notes: "Pago por QR (Sandbox /lab)",
-        });
-      }
-
-      const res = await createTrxOrderWithPaymentsAction({
-        customerName: orderCustomer.trim() || "Cliente mostrador",
-        categoryId: orderCategoryId || null,
-        sessionId: primaryOpenSession?.id ?? null,
-        notes: orderNotes.trim() || null,
-        idempotencyKey: makeIdemKey("lab-order"),
-        items: parsedOrderItems,
-        initialPayments,
-      });
-
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      setOrderNotes("");
-      await loadSnapshot();
-      notify(
-        `Orden ${res.data.order.code} creada (${res.data.order.paymentStatus}) por ${formatMoney(res.data.order.totalAmount, currency)}.`
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegisterPayment = async () => {
-    setBusy(true);
-    try {
-      const amount = roundMoney(Number(payAmount) || 0);
-      const res = await registerTrxPaymentAction({
-        orderId: payDirection === "IN" && payOrderId ? payOrderId : null,
-        accountId: payAccountId,
-        sessionId: openSessionByAccount.get(payAccountId)?.id ?? null,
-        categoryId: payCategoryId || null,
-        direction: payDirection,
-        method: payMethod,
-        amount,
-        referenceCode: payReference.trim() || null,
-        notes:
-          payNotes.trim() ||
-          (payDirection === "IN"
-            ? "Cobro registrado en Sandbox"
-            : "Gasto registrado en Sandbox"),
-        idempotencyKey: makeIdemKey("lab-pay"),
-      });
-
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      setPayReference("");
-      setPayNotes("");
-      setPayOrderId("");
-      await loadSnapshot();
-      notify(
-        `${payDirection === "IN" ? "Ingreso" : "Egreso"} de ${formatMoney(res.data.payment.amount, currency)} registrado correctamente.`
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleTransfer = async () => {
-    setBusy(true);
-    try {
-      const amount = roundMoney(Number(transferAmount) || 0);
-      const res = await transferTrxBetweenAccountsAction({
-        fromAccountId: transferFromId,
-        toAccountId: transferToId,
-        fromSessionId: openSessionByAccount.get(transferFromId)?.id ?? null,
-        toSessionId: openSessionByAccount.get(transferToId)?.id ?? null,
-        amount,
-        notes: transferNotes.trim() || "Transferencia interna",
-        idempotencyKey: makeIdemKey("lab-trf"),
-      });
-
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      await loadSnapshot();
-      notify(
-        `Transferencia interna de ${formatMoney(res.data.transfer.amount, currency)} aplicada sin alterar ingresos ni gastos.`
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVoidPayment = async () => {
-    if (!voidPaymentId) {
-      notify("Selecciona un pago activo para anular.", "error");
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await voidTrxPaymentAction(voidPaymentId, voidReason);
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      setVoidReason("");
-      await loadSnapshot();
-      notify(
-        `Pago de ${formatMoney(res.data.payment.amount, currency)} anulado (VOIDED) y saldos recalculados.`
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleOpenSession = async () => {
-    setBusy(true);
-    try {
-      const openingAmount = roundMoney(Number(openingAmountInput) || 0);
-      const res = await openTrxSessionAction({
-        accountId: sessionAccountId,
-        openingAmount,
-        notes: sessionNotes.trim() || "Turno abierto desde Laboratorio",
-      });
-
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      setSessionNotes("");
-      setActualBalanceInput("");
-      setLastArqueoMessage(null);
-      await loadSnapshot();
-      notify(
-        `Turno de caja abierto con fondo inicial de ${formatMoney(res.data.openingAmount, currency)}.`
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCloseSession = async () => {
-    const targetSession = selectedAccountOpenSession ?? primaryOpenSession;
-    if (!targetSession) {
-      notify("No hay ninguna sesión de caja abierta para cerrar.", "error");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const actualBalance = Number(actualBalanceInput);
-      const res = await closeTrxSessionAction({
-        sessionId: targetSession.id,
-        actualBalance,
-        notes: sessionNotes.trim() || "Cierre y arqueo desde Laboratorio",
-      });
-
-      if (!res.ok) {
-        notify(`${res.message} (${res.code})`, "error");
-        return;
-      }
-
-      const { arqueo } = res.data;
-      const statusLabel =
-        arqueo.status === "BALANCED"
-          ? "Cuadrada"
-          : arqueo.status === "OVERAGE"
-            ? "Sobrante"
-            : "Faltante";
-
-      const msg = `Caja cerrada · ${statusLabel} (Esperado: ${formatMoney(arqueo.expectedBalance, currency)} · Contado: ${formatMoney(arqueo.actualBalance, currency)} · Diferencia: ${formatMoney(arqueo.difference, currency)}).`;
-      setLastArqueoMessage(msg);
-      setSessionNotes("");
-      setActualBalanceInput("");
-      await loadSnapshot();
-      notify(msg);
-    } finally {
-      setBusy(false);
+      setResettingMock(false);
     }
   };
 
@@ -719,64 +1211,61 @@ export function TrxLabView({
     key: (typeof CONFIG_SWITCHES)[number]["key"]
   ) => {
     const nextValue = !config[key];
-    setBusy(true);
+    setSavingConfig(true);
     try {
       const patch: Partial<TrxConfig> = { [key]: nextValue };
       if (key === "enableTax" && nextValue && config.defaultTaxRate === 0) {
         patch.defaultTaxRate = Number(taxRateDraft) || 13;
       }
       const res = await upsertTrxConfigAction(patch);
-      if (!res.ok) {
-        notify(res.message, "error");
-        return;
+      if (res.ok) {
+        setConfig(res.data);
+        setPayloadDrafts((prev) => ({
+          ...prev,
+          "trx-core.config-manage": JSON.stringify(
+            {
+              allowPartialPayments: res.data.allowPartialPayments,
+              requireOpenSession: res.data.requireOpenSession,
+              allowVoidAfterClose: res.data.allowVoidAfterClose,
+              enableSellerTracking: res.data.enableSellerTracking,
+              enableTax: res.data.enableTax,
+              defaultTaxRate: res.data.defaultTaxRate,
+              orderCodePrefix: res.data.orderCodePrefix,
+            },
+            null,
+            2
+          ),
+        }));
+        notify(
+          `TRX_CONFIG actualizado: ${key} = ${nextValue ? "true" : "false"}`
+        );
+      } else {
+        notify(res.message);
       }
-      setConfig(res.data);
-      notify(`Configuración actualizada: ${key} = ${nextValue ? "Activo" : "Inactivo"}.`);
     } finally {
-      setBusy(false);
+      setSavingConfig(false);
     }
   };
 
   const handleApplyTaxRate = async () => {
-    const parsedRate = Number(taxRateDraft);
-    setBusy(true);
+    setSavingConfig(true);
     try {
       const res = await upsertTrxConfigAction({
-        defaultTaxRate: parsedRate,
+        defaultTaxRate: Number(taxRateDraft),
       });
-      if (!res.ok) {
-        notify(res.message, "error");
-        return;
+      if (res.ok) {
+        setConfig(res.data);
+        notify(`defaultTaxRate actualizado a ${res.data.defaultTaxRate}%`);
+      } else {
+        notify(res.message);
       }
-      setConfig(res.data);
-      notify(`Tasa de impuesto actualizada a ${res.data.defaultTaxRate}%.`);
     } finally {
-      setBusy(false);
+      setSavingConfig(false);
     }
   };
 
-  const handleCopySql = (fileKey: SqlFileKey) => {
-    const content = sqlFiles[fileKey];
-    const fileName =
-      fileKey === "schema"
-        ? "001_schema.sql"
-        : fileKey === "rpc"
-          ? "002_rpc.sql"
-          : "003_rls.sql";
-
-    if (onCopy) {
-      onCopy(content, `${fileName} copiado al portapapeles`);
-    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(content);
-      notify(`${fileName} copiado al portapapeles`);
-    }
-    setCopiedSqlKey(fileKey);
-    window.setTimeout(() => setCopiedSqlKey(null), 1800);
-  };
-
-  // Agrupación de capacidades del manifest por tier
-  const manifestByTier = useMemo(() => {
-    const groups = {
+  const manifestByTier = useMemo(
+    () => ({
       ESENCIAL: TRX_CORE_MANIFEST.endpoints.filter(
         (ep) => ep.minTier === "ESENCIAL"
       ),
@@ -784,21 +1273,8 @@ export function TrxLabView({
         (ep) => ep.minTier === "CONTROL"
       ),
       PRO: TRX_CORE_MANIFEST.endpoints.filter((ep) => ep.minTier === "PRO"),
-    };
-    return groups;
-  }, []);
-
-  const postedPayments = useMemo(
-    () => payments.filter((p) => p.status === "POSTED"),
-    [payments]
-  );
-
-  const filteredPayCategories = useMemo(
-    () =>
-      categories.filter((c) =>
-        payDirection === "IN" ? c.kind === "INCOME" : c.kind === "EXPENSE"
-      ),
-    [categories, payDirection]
+    }),
+    []
   );
 
   const currentSqlMeta = useMemo(() => {
@@ -811,21 +1287,21 @@ export function TrxLabView({
         path: "src/modules/trx-core/sql/001_schema.sql",
         badge: "10 tablas · NUMERIC(14,2)",
         summary:
-          "Esquema relacional completo con índice único parcial anti-doble turno OPEN, claves de idempotencia y bitácora inmutable.",
+          "Esquema relacional completo con índice único parcial anti-doble sesión OPEN, claves de idempotencia y bitácora inmutable.",
       },
       rpc: {
         fileName: "002_rpc.sql",
         path: "src/modules/trx-core/sql/002_rpc.sql",
         badge: "5 RPCs atómicas · FOR UPDATE",
         summary:
-          "Funciones PL/pgSQL atómicas para numeración secuencial, creación de orden con pago mixto, cobro/reembolso, soft-void y transferencias sin deadlocks.",
+          "Funciones PL/pgSQL atómicas para numeración secuencial, orden con pago mixto, cobro/reembolso, soft-void y transferencias sin deadlocks.",
       },
       rls: {
         fileName: "003_rls.sql",
         path: "src/modules/trx-core/sql/003_rls.sql",
         badge: "Row Level Security · Multi-org",
         summary:
-          "Políticas de aislamiento por org_id sobre las 10 tablas trx_*, bitácora solo lectura/inserción y ganchos documentados para auth-rbac.",
+          "Políticas aisladas por org_id sobre las 10 tablas trx_*, bitácora solo lectura/inserción y ganchos para auth-rbac.",
       },
     };
     return map[activeSqlFile];
@@ -835,8 +1311,8 @@ export function TrxLabView({
   const currentSqlLines = currentSqlContent.split("\n").length;
 
   return (
-    <div className="space-y-6">
-      {/* Barra interna de pestañas solo si el componente se usa de forma independiente */}
+    <div className="space-y-5">
+      {/* Pestañas locales solo si se monta fuera de LabWorkspace */}
       {!controlledTab && (
         <div
           className="flex flex-nowrap overflow-x-auto items-center gap-6 border-b border-[#13191B]/15 pb-1 custom-scroll"
@@ -851,7 +1327,7 @@ export function TrxLabView({
               activeTab === "sandbox" ? "is-active" : ""
             }`}
           >
-            Explorador y Demo en Vivo
+            Explorador de Endpoints
           </button>
           <button
             type="button"
@@ -861,7 +1337,6 @@ export function TrxLabView({
             className={`lab-tab-btn whitespace-nowrap shrink-0 ${
               activeTab === "commercial" ? "is-active" : ""
             }`}
-            onKeyDown={() => undefined}
           >
             Matriz Comercial y Switches
           </button>
@@ -879,1243 +1354,381 @@ export function TrxLabView({
         </div>
       )}
 
-      {/* Banner inline de retroalimentación */}
-      {feedback && (
-        <div
-          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs sm:text-sm ${
-            feedback.type === "error"
-              ? "bg-[#832158]/8 border-[#832158]/30 text-[#832158]"
-              : "bg-[#0D5C54]/8 border-[#0D5C54]/25 text-[#0D5C54]"
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {feedback.type === "error" ? (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            ) : (
-              <Check className="w-4 h-4 shrink-0" />
-            )}
-            <span className="font-medium truncate">{feedback.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="p-1 opacity-70 hover:opacity-100"
-            aria-label="Cerrar aviso"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
       {/* =====================================================================
-          PESTAÑA 1: EXPLORADOR Y DEMO EN VIVO (SANDBOX)
+          PESTAÑA 1: EXPLORADOR DE ENDPOINTS (ESTILO SWAGGER / OPENAPI)
       ===================================================================== */}
       {activeTab === "sandbox" && (
-        <div className="space-y-6">
-          {/* 1. KPIs vivos + estado de cuentas */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <ArchitectPanel rail="left" className="p-5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#4B555B]">
-                <span className="font-medium">Caja activa (esperado)</span>
-                <Wallet className="w-4 h-4 text-[#0D5C54]" />
+        <div className="space-y-4">
+          {/* Barra superior de especificación estilo OpenAPI (sobria, sin KPIs de caja) */}
+          <ArchitectPanel rail="left" className="p-4 sm:p-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-semibold text-[#13191B]">
+                    {TRX_CORE_MANIFEST.slug}
+                  </span>
+                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-[#1B4D6E]/10 text-[#1B4D6E] tabular-nums">
+                    v{TRX_CORE_MANIFEST.version}
+                  </span>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#1E6F5C]/10 text-[#1E6F5C]">
+                    OAS 3.1 · Adapter: mock
+                  </span>
+                  <span className="text-[11px] font-mono text-[#788288] tabular-nums">
+                    {endpoints.length} endpoints
+                  </span>
+                </div>
+                <p className="text-xs text-[#4B555B]">
+                  Especificación interactiva de las 16 operaciones lógicas de{" "}
+                  <span className="font-medium text-[#13191B]">trx-core</span>.
+                  Cada ejecución invoca la Server Action real en{" "}
+                  <code className="font-mono text-[#13191B]">actions.ts</code>{" "}
+                  con validadores y recálculo en servidor.
+                </p>
               </div>
-              <div className="text-2xl font-display font-semibold tabular-nums text-[#13191B]">
-                {loading
-                  ? "—"
-                  : openSessionSummary
-                    ? formatMoney(openSessionSummary.expectedAmount, currency)
-                    : formatMoney(0, currency)}
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#788288]">
-                <span className="truncate">
-                  {primaryOpenSession
-                    ? (accountById.get(primaryOpenSession.accountId)?.name ??
-                      "Caja abierta")
-                    : "Sin turno abierto"}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-md font-medium border ${
-                    primaryOpenSession
-                      ? "bg-[#0D5C54]/10 text-[#0D5C54] border-[#0D5C54]/20"
-                      : "bg-[#13191B]/6 text-[#4B555B] border-[#13191B]/12"
-                  }`}
-                >
-                  {primaryOpenSession ? "Abierta" : "Cerrada"}
-                </span>
-              </div>
-            </ArchitectPanel>
 
-            <ArchitectPanel rail="left" className="p-5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#4B555B]">
-                <span className="font-medium">Ingresos del día</span>
-                <ArrowDownLeft className="w-4 h-4 text-[#0D5C54]" />
-              </div>
-              <div className="text-2xl font-display font-semibold tabular-nums text-[#0D5C54]">
-                {loading
-                  ? "—"
-                  : formatMoney(dailyReport?.totalIncome ?? 0, currency)}
-              </div>
-              <div className="text-xs text-[#788288] tabular-nums">
-                {dailyReport?.ordersCount ?? 0} órdenes ·{" "}
-                {dailyReport?.paymentsCount ?? 0} movimientos válidos
-              </div>
-            </ArchitectPanel>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#788288] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filtrar ruta o acción..."
+                    className="pl-8 pr-3 py-1.5 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg text-[#13191B] focus:outline-none focus:border-[#832158] w-48 sm:w-56 font-mono"
+                  />
+                </div>
 
-            <ArchitectPanel rail="left" className="p-5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#4B555B]">
-                <span className="font-medium">Egresos del día</span>
-                <ArrowUpRight className="w-4 h-4 text-[#832158]" />
-              </div>
-              <div className="text-2xl font-display font-semibold tabular-nums text-[#832158]">
-                {loading
-                  ? "—"
-                  : formatMoney(dailyReport?.totalExpense ?? 0, currency)}
-              </div>
-              <div className="text-xs text-[#788288] tabular-nums">
-                Flujo neto:{" "}
-                <strong className="text-[#13191B]">
-                  {formatMoney(dailyReport?.netCashFlow ?? 0, currency)}
-                </strong>
-              </div>
-            </ArchitectPanel>
-
-            <ArchitectPanel rail="left" className="p-5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#4B555B]">
-                <span className="font-medium">Cuentas por cobrar</span>
-                <Clock className="w-4 h-4 text-[#166088]" />
-              </div>
-              <div className="text-2xl font-display font-semibold tabular-nums text-[#166088]">
-                {loading ? "—" : formatMoney(totalReceivableAmount, currency)}
-              </div>
-              <div className="text-xs text-[#788288] tabular-nums">
-                {receivables.length}{" "}
-                {receivables.length === 1
-                  ? "orden pendiente"
-                  : "órdenes pendientes"}
-              </div>
-            </ArchitectPanel>
-          </div>
-
-          {/* 2. Saldos por cuenta + botón reiniciar mock */}
-          <ArchitectPanel className="p-4 sm:p-5">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-semibold text-[#4B555B] pr-1">
-                  Saldos en memoria:
-                </span>
-                {accounts.map((acc) => {
-                  const hasOpen = openSessionByAccount.has(acc.id);
-                  return (
-                    <div
-                      key={acc.id}
-                      className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#F8F9FA] border border-[#13191B]/12"
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          hasOpen ? "bg-[#0D5C54]" : "bg-[#166088]/50"
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-[#E6E8E9] border border-[#13191B]/12">
+                  {(["Todos", "Esencial", "Control", "Pro"] as const).map(
+                    (tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => setTierFilter(tier)}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
+                          tierFilter === tier
+                            ? "bg-white text-[#13191B] shadow-xs"
+                            : "text-[#4B555B] hover:text-[#13191B]"
                         }`}
-                      />
-                      <div className="leading-tight">
-                        <span className="block text-xs font-semibold text-[#13191B]">
-                          {acc.name}
-                        </span>
-                        <span className="text-[11px] text-[#788288]">
-                          {ACCOUNT_TYPE_LABELS[acc.type]}
-                        </span>
-                      </div>
-                      <span className="pl-2 border-l border-[#13191B]/10 text-sm font-display font-semibold tabular-nums text-[#13191B]">
-                        {formatMoney(acc.currentBalance, acc.currency)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                      >
+                        {tier}
+                      </button>
+                    )
+                  )}
+                </div>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleResetDemo}
-                className="inline-flex items-center gap-2 self-start md:self-auto px-3.5 py-2 text-xs font-semibold text-[#4B555B] bg-[#F8F9FA] border border-[#13191B]/16 rounded-xl hover:border-[#832158] hover:text-[#832158] transition-colors disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`}
-                />
-                Reiniciar demo
-              </button>
+                <button
+                  type="button"
+                  disabled={resettingMock}
+                  onClick={handleResetMock}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#4B555B] bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg hover:border-[#832158] hover:text-[#832158] transition-colors disabled:opacity-50"
+                >
+                  <RotateCcw
+                    className={`w-3.5 h-3.5 ${resettingMock ? "animate-spin" : ""}`}
+                  />
+                  Reset Mock
+                </button>
+              </div>
             </div>
           </ArchitectPanel>
 
-          {/* 3. Área principal: Acciones rápidas (izq) + Órdenes y Movimientos (der) */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Panel izquierdo: Consola interactiva de operaciones */}
-            <ArchitectPanel rail="left" className="xl:col-span-5 p-5 sm:p-6 space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-display font-semibold text-[#13191B]">
-                    Simulador transaccional en vivo
-                  </h2>
-                  <p className="text-xs text-[#4B555B] mt-0.5">
-                    Ejecuta casos de uso reales contra{" "}
-                    <code className="text-[#13191B] font-medium">actions.ts</code>{" "}
-                    con validadores y recálculo en servidor.
-                  </p>
-                </div>
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[#166088]/10 text-[#166088] shrink-0">
-                  Modo mock
-                </span>
-              </div>
+          {/* Bloques colapsables estilo Swagger por dominio */}
+          <div className="space-y-4">
+            {ENDPOINT_GROUPS.map((group) => {
+              const groupEndpoints = filteredEndpoints.filter(
+                (ep) => ep.groupId === group.id
+              );
+              if (groupEndpoints.length === 0) return null;
+              const isCollapsed = Boolean(collapsedGroups[group.id]);
 
-              {/* Selector de acción rápida */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: "order", label: "Nueva orden", icon: Plus },
-                    { id: "payment", label: "Pago o gasto", icon: Receipt },
-                    {
-                      id: "transfer",
-                      label: "Transferir",
-                      icon: ArrowLeftRight,
-                    },
-                    { id: "void", label: "Anular pago", icon: Ban },
-                    {
-                      id: "session",
-                      label: primaryOpenSession ? "Cerrar caja" : "Abrir caja",
-                      icon: primaryOpenSession ? Lock : Unlock,
-                    },
-                  ] as const
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active = actionMode === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActionMode(item.id)}
-                      className={`flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-all ${
-                        active
-                          ? "bg-[#832158] text-white border-[#832158] shadow-sm"
-                          : "bg-[#F8F9FA] text-[#4B555B] border-[#13191B]/14 hover:border-[#13191B]/35 hover:text-[#13191B]"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* --- FORMULARIO 1: NUEVA ORDEN CON PAGO MIXTO --- */}
-              {actionMode === "order" && (
-                <div className="space-y-4 pt-1">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Cliente
-                      </label>
-                      <input
-                        type="text"
-                        value={orderCustomer}
-                        onChange={(e) => setOrderCustomer(e.target.value)}
-                        className="w-full px-3 py-2 text-sm bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg text-[#13191B] focus:outline-none focus:border-[#832158]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Categoría de ingreso
-                      </label>
-                      <select
-                        value={orderCategoryId}
-                        onChange={(e) => setOrderCategoryId(e.target.value)}
-                        className="w-full px-3 py-2 text-sm bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg text-[#13191B] focus:outline-none focus:border-[#832158]"
-                      >
-                        {categories
-                          .filter((c) => c.kind === "INCOME")
-                          .map((cat) => (
-                            <option key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Ítems de la orden */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#13191B]">
-                        Ítems del pedido
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOrderItems((prev) => [
-                            ...prev,
-                            {
-                              id: `item-${Date.now()}`,
-                              description: "Ítem adicional",
-                              quantity: "1",
-                              unitPrice: "100",
-                              discountAmount: "0",
-                            },
-                          ])
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#832158] hover:underline"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Añadir ítem
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      {orderItems.map((item, idx) => (
-                        <div
-                          key={item.id}
-                          className="p-2.5 rounded-xl bg-[#F8F9FA] border border-[#13191B]/12 space-y-2"
-                        >
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={item.description}
-                              onChange={(e) =>
-                                setOrderItems((prev) =>
-                                  prev.map((row) =>
-                                    row.id === item.id
-                                      ? { ...row, description: e.target.value }
-                                      : row
-                                  )
-                                )
-                              }
-                              placeholder={`Descripción ítem #${idx + 1}`}
-                              className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                            />
-                            {orderItems.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOrderItems((prev) =>
-                                    prev.filter((row) => row.id !== item.id)
-                                  )
-                                }
-                                className="p-1.5 text-[#788288] hover:text-[#832158]"
-                                aria-label="Eliminar ítem"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-3 gap-2">
-                            <div>
-                              <span className="block text-[10px] text-[#788288] mb-0.5">
-                                Cant.
-                              </span>
-                              <input
-                                type="number"
-                                min="0.01"
-                                step="1"
-                                value={item.quantity}
-                                onChange={(e) =>
-                                  setOrderItems((prev) =>
-                                    prev.map((row) =>
-                                      row.id === item.id
-                                        ? { ...row, quantity: e.target.value }
-                                        : row
-                                    )
-                                  )
-                                }
-                                className="w-full px-2 py-1 text-xs tabular-nums bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                              />
-                            </div>
-                            <div>
-                              <span className="block text-[10px] text-[#788288] mb-0.5">
-                                Precio ({currency})
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.5"
-                                value={item.unitPrice}
-                                onChange={(e) =>
-                                  setOrderItems((prev) =>
-                                    prev.map((row) =>
-                                      row.id === item.id
-                                        ? { ...row, unitPrice: e.target.value }
-                                        : row
-                                    )
-                                  )
-                                }
-                                className="w-full px-2 py-1 text-xs tabular-nums bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                              />
-                            </div>
-                            <div>
-                              <span className="block text-[10px] text-[#788288] mb-0.5">
-                                Descuento
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.5"
-                                value={item.discountAmount}
-                                onChange={(e) =>
-                                  setOrderItems((prev) =>
-                                    prev.map((row) =>
-                                      row.id === item.id
-                                        ? {
-                                            ...row,
-                                            discountAmount: e.target.value,
-                                          }
-                                        : row
-                                    )
-                                  )
-                                }
-                                className="w-full px-2 py-1 text-xs tabular-nums bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Pago mixto: Efectivo + QR */}
-                  <div className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#13191B]/14 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#13191B]">
-                        Pago inicial mixto (Efectivo + QR)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCashAmount(String(liveOrderTotals.totalAmount));
-                          setQrAmount("0");
-                        }}
-                        className="text-[11px] font-semibold text-[#166088] hover:underline"
-                      >
-                        Cubrir total en efectivo
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-[#4B555B]">
-                          Efectivo (CASH)
-                        </label>
-                        <select
-                          value={cashAccountId}
-                          onChange={(e) => setCashAccountId(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#13191B]/14 rounded-lg"
-                        >
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          value={cashAmount}
-                          onChange={(e) => setCashAmount(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs tabular-nums bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-[#4B555B]">
-                          QR Bancario (QR)
-                        </label>
-                        <select
-                          value={qrAccountId}
-                          onChange={(e) => setQrAccountId(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#13191B]/14 rounded-lg"
-                        >
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          value={qrAmount}
-                          onChange={(e) => setQrAmount(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs tabular-nums bg-white border border-[#13191B]/14 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Resumen en vivo (calculateOrderTotals) */}
-                  <div className="p-3.5 rounded-xl bg-white border border-[#13191B]/14 space-y-1.5 text-xs">
-                    <div className="flex justify-between text-[#4B555B]">
-                      <span>Subtotal bruto</span>
-                      <span className="tabular-nums font-medium">
-                        {formatMoney(liveOrderTotals.subtotal, currency)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#4B555B]">
-                      <span>Descuentos</span>
-                      <span className="tabular-nums font-medium">
-                        - {formatMoney(liveOrderTotals.discountTotal, currency)}
-                      </span>
-                    </div>
-                    {config.enableTax && (
-                      <div className="flex justify-between text-[#166088]">
-                        <span>Impuesto ({config.defaultTaxRate}%)</span>
-                        <span className="tabular-nums font-medium">
-                          + {formatMoney(liveOrderTotals.taxTotal, currency)}
+              return (
+                <ArchitectPanel
+                  key={group.id}
+                  className="overflow-hidden border-[#13191B]/15"
+                >
+                  {/* Encabezado de grupo */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [group.id]: !prev[group.id],
+                      }))
+                    }
+                    className="w-full px-5 py-3.5 bg-[#F2F4F5] hover:bg-[#EBEEF0] transition-colors flex items-center justify-between gap-3 text-left border-b border-[#13191B]/10"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-sm sm:text-base font-display font-semibold text-[#13191B]">
+                          {group.title}
+                        </span>
+                        <span className="text-[11px] font-mono font-semibold text-[#4B555B] bg-[#E6E8E9] px-2 py-0.5 rounded tabular-nums">
+                          {groupEndpoints.length}
                         </span>
                       </div>
-                    )}
-                    <div className="flex justify-between text-sm font-display font-semibold text-[#13191B] pt-1.5 border-t border-[#13191B]/10">
-                      <span>Total calculado</span>
-                      <span className="tabular-nums">
-                        {formatMoney(liveOrderTotals.totalAmount, currency)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#0D5C54]">
-                      <span>Pago inicial (Efectivo + QR)</span>
-                      <span className="tabular-nums font-semibold">
-                        {formatMoney(liveInitialPaid, currency)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#832158]">
-                      <span>Saldo pendiente (balanceDue)</span>
-                      <span className="tabular-nums font-semibold">
-                        {formatMoney(liveOrderBalanceDue, currency)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleCreateOrder}
-                    className="w-full py-2.5 px-4 bg-[#832158] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                  >
-                    {busy ? "Procesando orden..." : "Crear orden y registrar pagos"}
-                  </button>
-                </div>
-              )}
-
-              {/* --- FORMULARIO 2: REGISTRAR PAGO / ABONO O GASTO --- */}
-              {actionMode === "payment" && (
-                <div className="space-y-3.5 pt-1">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPayDirection("IN");
-                        const firstIn = categories.find(
-                          (c) => c.kind === "INCOME"
-                        );
-                        if (firstIn) setPayCategoryId(firstIn.id);
-                      }}
-                      className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors ${
-                        payDirection === "IN"
-                          ? "bg-[#0D5C54] text-white border-[#0D5C54]"
-                          : "bg-[#F8F9FA] text-[#4B555B] border-[#13191B]/14"
-                      }`}
-                    >
-                      Ingreso o abono (IN)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPayDirection("OUT");
-                        setPayOrderId("");
-                        const firstOut = categories.find(
-                          (c) => c.kind === "EXPENSE"
-                        );
-                        if (firstOut) setPayCategoryId(firstOut.id);
-                      }}
-                      className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors ${
-                        payDirection === "OUT"
-                          ? "bg-[#832158] text-white border-[#832158]"
-                          : "bg-[#F8F9FA] text-[#4B555B] border-[#13191B]/14"
-                      }`}
-                    >
-                      Egreso o gasto (OUT)
-                    </button>
-                  </div>
-
-                  {payDirection === "IN" && (
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Vincular a orden pendiente (opcional)
-                      </label>
-                      <select
-                        value={payOrderId}
-                        onChange={(e) => {
-                          const id = e.target.value;
-                          setPayOrderId(id);
-                          const ord = receivables.find((o) => o.id === id);
-                          if (ord) setPayAmount(String(ord.balanceDue));
-                        }}
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg text-[#13191B] focus:outline-none focus:border-[#832158]"
-                      >
-                        <option value="">Ingreso directo sin orden</option>
-                        {receivables.map((ord) => (
-                          <option key={ord.id} value={ord.id}>
-                            {ord.code} · {ord.customerName ?? "Sin cliente"} (Saldo{" "}
-                            {formatMoney(ord.balanceDue, ord.currency)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Cuenta
-                      </label>
-                      <select
-                        value={payAccountId}
-                        onChange={(e) => setPayAccountId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                      >
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name} ({formatMoney(a.currentBalance, a.currency)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Método de pago
-                      </label>
-                      <select
-                        value={payMethod}
-                        onChange={(e) =>
-                          setPayMethod(e.target.value as PaymentMethod)
-                        }
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                      >
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Monto ({currency})
-                      </label>
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.5"
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                        className="w-full px-3 py-2 text-sm tabular-nums bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Categoría
-                      </label>
-                      <select
-                        value={payCategoryId}
-                        onChange={(e) => setPayCategoryId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                      >
-                        {filteredPayCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Comprobante (opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={payReference}
-                        onChange={(e) => setPayReference(e.target.value)}
-                        placeholder="Ej. QR-90411"
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Nota
-                      </label>
-                      <input
-                        type="text"
-                        value={payNotes}
-                        onChange={(e) => setPayNotes(e.target.value)}
-                        placeholder="Detalle del movimiento"
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleRegisterPayment}
-                    className="w-full py-2.5 px-4 bg-[#832158] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                  >
-                    {busy
-                      ? "Registrando..."
-                      : payDirection === "IN"
-                        ? "Registrar ingreso o abono"
-                        : "Registrar gasto operativo"}
-                  </button>
-                </div>
-              )}
-
-              {/* --- FORMULARIO 3: TRANSFERENCIA ENTRE CAJAS --- */}
-              {actionMode === "transfer" && (
-                <div className="space-y-3.5 pt-1">
-                  <div className="p-3 rounded-xl bg-[#166088]/8 border border-[#166088]/20 text-xs text-[#166088]">
-                    Las transferencias internas ajustan saldos y el arqueo de
-                    caja, pero <strong>no inflan</strong> los totales de
-                    ingresos ni gastos del día.
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Cuenta origen
-                      </label>
-                      <select
-                        value={transferFromId}
-                        onChange={(e) => setTransferFromId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                      >
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name} ({formatMoney(a.currentBalance, a.currency)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                        Cuenta destino
-                      </label>
-                      <select
-                        value={transferToId}
-                        onChange={(e) => setTransferToId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                      >
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name} ({formatMoney(a.currentBalance, a.currency)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                      Monto a transferir ({currency})
-                    </label>
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="1"
-                      value={transferAmount}
-                      onChange={(e) => setTransferAmount(e.target.value)}
-                      className="w-full px-3 py-2 text-sm tabular-nums bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                      Motivo o referencia
-                    </label>
-                    <input
-                      type="text"
-                      value={transferNotes}
-                      onChange={(e) => setTransferNotes(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleTransfer}
-                    className="w-full py-2.5 px-4 bg-[#832158] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                  >
-                    {busy ? "Transfiriendo..." : "Ejecutar transferencia interna"}
-                  </button>
-                </div>
-              )}
-
-              {/* --- FORMULARIO 4: ANULAR PAGO (SOFT-VOID) --- */}
-              {actionMode === "void" && (
-                <div className="space-y-3.5 pt-1">
-                  <div className="p-3 rounded-xl bg-[#832158]/8 border border-[#832158]/20 text-xs text-[#832158]">
-                    Ningún pago se borra físicamente: el <strong>Soft-Void</strong>{" "}
-                    exige motivo auditable (mín. 5 caracteres), revierte la
-                    cuenta y recalcula la orden asociada.
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                      Pago activo a anular
-                    </label>
-                    <select
-                      value={voidPaymentId}
-                      onChange={(e) => setVoidPaymentId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                    >
-                      {postedPayments.length === 0 && (
-                        <option value="">No hay pagos activos disponibles</option>
-                      )}
-                      {postedPayments.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.direction === "IN" ? "IN" : "OUT"} ·{" "}
-                          {formatMoney(p.amount, p.currency)} ·{" "}
-                          {METHOD_LABELS[p.method]} ·{" "}
-                          {p.referenceCode ?? p.notes ?? p.id.slice(0, 8)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                      Motivo obligatorio de anulación
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={voidReason}
-                      onChange={(e) => setVoidReason(e.target.value)}
-                      placeholder="Ej. Cobro duplicado por error de digitación en mostrador"
-                      className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busy || !voidPaymentId}
-                    onClick={handleVoidPayment}
-                    className="w-full py-2.5 px-4 bg-[#832158] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                  >
-                    {busy ? "Anulando pago..." : "Confirmar anulación (Soft-Void)"}
-                  </button>
-                </div>
-              )}
-
-              {/* --- FORMULARIO 5: ABRIR / CERRAR CAJA CON ARQUEO --- */}
-              {actionMode === "session" && (
-                <div className="space-y-3.5 pt-1">
-                  <div>
-                    <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                      Cuenta de caja
-                    </label>
-                    <select
-                      value={sessionAccountId}
-                      onChange={(e) => setSessionAccountId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg"
-                    >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}{" "}
-                          {openSessionByAccount.has(a.id)
-                            ? "· Turno OPEN"
-                            : "· Sin turno"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {selectedAccountOpenSession && openSessionSummary &&
-                  openSessionSummary.session.id ===
-                    selectedAccountOpenSession.id ? (
-                    <div className="space-y-3">
-                      <div className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#13191B]/14 space-y-1.5 text-xs">
-                        <div className="flex justify-between text-[#4B555B]">
-                          <span>Fondo de apertura</span>
-                          <span className="tabular-nums font-medium">
-                            {formatMoney(
-                              openSessionSummary.session.openingAmount,
-                              currency
-                            )}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-[#0D5C54]">
-                          <span>Ingresos del turno</span>
-                          <span className="tabular-nums font-medium">
-                            + {formatMoney(openSessionSummary.totalIn, currency)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-[#832158]">
-                          <span>Egresos del turno</span>
-                          <span className="tabular-nums font-medium">
-                            - {formatMoney(openSessionSummary.totalOut, currency)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-[#166088]">
-                          <span>Transferencias netas</span>
-                          <span className="tabular-nums font-medium">
-                            {formatMoney(
-                              roundMoney(
-                                openSessionSummary.transfersIn -
-                                  openSessionSummary.transfersOut
-                              ),
-                              currency
-                            )}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-sm font-display font-semibold text-[#13191B] pt-1.5 border-t border-[#13191B]/10">
-                          <span>Saldo esperado (expectedBalance)</span>
-                          <span className="tabular-nums">
-                            {formatMoney(
-                              openSessionSummary.expectedAmount,
-                              currency
-                            )}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                          Saldo físico contado (actualBalance)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          value={actualBalanceInput}
-                          onChange={(e) => setActualBalanceInput(e.target.value)}
-                          className="w-full px-3 py-2 text-sm tabular-nums bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-
-                      {liveArqueo && (
-                        <div
-                          className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-                            liveArqueo.status === "BALANCED"
-                              ? "bg-[#0D5C54]/10 border-[#0D5C54]/25 text-[#0D5C54]"
-                              : liveArqueo.status === "OVERAGE"
-                                ? "bg-[#166088]/10 border-[#166088]/25 text-[#166088]"
-                                : "bg-[#832158]/10 border-[#832158]/25 text-[#832158]"
-                          }`}
-                        >
-                          <span className="font-semibold">
-                            Arqueo:{" "}
-                            {liveArqueo.status === "BALANCED"
-                              ? "Cuadrada"
-                              : liveArqueo.status === "OVERAGE"
-                                ? "Sobrante"
-                                : "Faltante"}
-                          </span>
-                          <span className="font-display font-semibold tabular-nums text-sm">
-                            {liveArqueo.difference >= 0 ? "+" : ""}
-                            {formatMoney(liveArqueo.difference, currency)}
-                          </span>
-                        </div>
-                      )}
-
-                      <div>
-                        <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                          Observaciones de cierre
-                        </label>
-                        <input
-                          type="text"
-                          value={sessionNotes}
-                          onChange={(e) => setSessionNotes(e.target.value)}
-                          placeholder="Ej. Cierre turno tarde conforme"
-                          className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleCloseSession}
-                        className="w-full py-2.5 px-4 bg-[#832158] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                      >
-                        {busy ? "Cerrando caja..." : "Cerrar caja y guardar arqueo"}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <p className="text-xs text-[#4B555B]">
-                        Esta cuenta no tiene un turno abierto. Ingresa el fondo
-                        inicial para iniciar un nuevo arqueo.
+                      <p className="text-xs text-[#4B555B] mt-0.5 truncate">
+                        {group.subtitle}
                       </p>
-                      <div>
-                        <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                          Fondo de apertura ({currency})
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={openingAmountInput}
-                          onChange={(e) => setOpeningAmountInput(e.target.value)}
-                          className="w-full px-3 py-2 text-sm tabular-nums bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-[#4B555B] mb-1">
-                          Nota de apertura
-                        </label>
-                        <input
-                          type="text"
-                          value={sessionNotes}
-                          onChange={(e) => setSessionNotes(e.target.value)}
-                          placeholder="Ej. Apertura turno tarde"
-                          className="w-full px-3 py-2 text-xs bg-[#F8F9FA] border border-[#13191B]/16 rounded-lg focus:outline-none focus:border-[#832158]"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleOpenSession}
-                        className="w-full py-2.5 px-4 bg-[#0D5C54] text-white text-sm font-semibold btn-asymmetric hover:opacity-95 disabled:opacity-50"
-                      >
-                        {busy ? "Abriendo turno..." : "Abrir turno de caja"}
-                      </button>
                     </div>
-                  )}
+                    {isCollapsed ? (
+                      <ChevronRight className="w-4 h-4 text-[#4B555B] shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-[#4B555B] shrink-0" />
+                    )}
+                  </button>
 
-                  {lastArqueoMessage && (
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#13191B]/14 text-xs text-[#13191B]">
-                      {lastArqueoMessage}
-                    </div>
-                  )}
-                </div>
-              )}
-            </ArchitectPanel>
+                  {/* Lista de filas acordeón de endpoints */}
+                  {!isCollapsed && (
+                    <div className="p-3 sm:p-4 space-y-2.5 bg-[#F8F9FA]/60">
+                      {groupEndpoints.map((ep) => {
+                        const isOpen = expandedId === ep.id;
+                        const isRunning = runningId === ep.id;
+                        const draft = payloadDrafts[ep.id] ?? "{}";
+                        const result = results[ep.id];
 
-            {/* Panel derecho: Órdenes y Movimientos en vivo */}
-            <div className="xl:col-span-7 space-y-6">
-              {/* Lista de órdenes */}
-              <ArchitectPanel className="p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-display font-semibold text-[#13191B]">
-                      Órdenes y cobranzas
-                    </h3>
-                    <p className="text-xs text-[#4B555B]">
-                      Haz clic en &ldquo;Cobrar&rdquo; sobre una orden pendiente
-                      para precargar un abono.
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold tabular-nums text-[#4B555B]">
-                    {orders.length} registros
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto custom-scroll">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#13191B]/12 text-[11px] font-semibold text-[#788288]">
-                        <th className="py-2 pr-3">Código y cliente</th>
-                        <th className="py-2 px-2 text-right">Total</th>
-                        <th className="py-2 px-2 text-right">Abonado</th>
-                        <th className="py-2 px-2 text-right">Saldo</th>
-                        <th className="py-2 pl-2 text-right">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#13191B]/8 text-xs">
-                      {orders.map((ord) => (
-                        <tr key={ord.id} className="hover:bg-[#F8F9FA]/80">
-                          <td className="py-2.5 pr-3">
-                            <div className="font-semibold text-[#13191B] tabular-nums">
-                              {ord.code}
-                            </div>
-                            <div className="text-[11px] text-[#4B555B]">
-                              {ord.customerName ?? "Cliente mostrador"} ·{" "}
-                              {formatTime(ord.createdAt)}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-2 text-right tabular-nums font-medium text-[#13191B]">
-                            {formatMoney(ord.totalAmount, ord.currency)}
-                          </td>
-                          <td className="py-2.5 px-2 text-right tabular-nums text-[#0D5C54]">
-                            {formatMoney(ord.paidAmount, ord.currency)}
-                          </td>
-                          <td className="py-2.5 px-2 text-right tabular-nums font-semibold text-[#832158]">
-                            {formatMoney(ord.balanceDue, ord.currency)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <span
-                                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getOrderBadgeClasses(ord.paymentStatus)}`}
-                              >
-                                {ord.paymentStatus}
-                              </span>
-                              {(ord.paymentStatus === "PENDING" ||
-                                ord.paymentStatus === "PARTIAL") && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActionMode("payment");
-                                    setPayDirection("IN");
-                                    setPayOrderId(ord.id);
-                                    setPayAmount(String(ord.balanceDue));
-                                  }}
-                                  className="text-[11px] font-semibold text-[#166088] hover:underline"
-                                >
-                                  Cobrar
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </ArchitectPanel>
-
-              {/* Lista de movimientos + transferencias */}
-              <ArchitectPanel className="p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-display font-semibold text-[#13191B]">
-                      Movimientos monetarios (IN y OUT)
-                    </h3>
-                    <p className="text-xs text-[#4B555B]">
-                      Trazabilidad por cuenta, método y estado (POSTED o VOIDED).
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold tabular-nums text-[#4B555B]">
-                    {payments.length} pagos · {transfers.length} transf.
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto custom-scroll">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#13191B]/12 text-[11px] font-semibold text-[#788288]">
-                        <th className="py-2 pr-3">Movimiento</th>
-                        <th className="py-2 px-2">Cuenta y método</th>
-                        <th className="py-2 px-2 text-right">Monto</th>
-                        <th className="py-2 pl-2 text-right">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#13191B]/8 text-xs">
-                      {payments.slice(0, 12).map((pay) => (
-                        <tr key={pay.id} className="hover:bg-[#F8F9FA]/80">
-                          <td className="py-2.5 pr-3">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`font-semibold ${
-                                  pay.direction === "IN"
-                                    ? "text-[#0D5C54]"
-                                    : "text-[#832158]"
-                                }`}
-                              >
-                                {pay.direction === "IN" ? "Ingreso" : "Egreso"}
-                              </span>
-                              {pay.referenceCode && (
-                                <span className="text-[11px] text-[#788288] tabular-nums">
-                                  · {pay.referenceCode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-[#4B555B] truncate max-w-[260px]">
-                              {pay.status === "VOIDED" && pay.voidReason
-                                ? `Motivo anulación: ${pay.voidReason}`
-                                : (pay.notes ?? formatTime(pay.createdAt))}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-2 text-[#4B555B]">
-                            <div className="font-medium text-[#13191B]">
-                              {accountById.get(pay.accountId)?.name ?? "Cuenta"}
-                            </div>
-                            <div className="text-[11px] text-[#788288]">
-                              {METHOD_LABELS[pay.method]}
-                            </div>
-                          </td>
-                          <td
-                            className={`py-2.5 px-2 text-right tabular-nums font-semibold ${
-                              pay.status === "VOIDED"
-                                ? "text-[#788288] line-through"
-                                : pay.direction === "IN"
-                                  ? "text-[#0D5C54]"
-                                  : "text-[#832158]"
-                            }`}
+                        return (
+                          <div
+                            key={ep.id}
+                            className={`rounded-xl border transition-all overflow-hidden ${getGroupBorderAccent(
+                              ep.method
+                            )}`}
                           >
-                            {pay.direction === "IN" ? "+" : "-"}{" "}
-                            {formatMoney(pay.amount, pay.currency)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right">
-                            <div className="inline-flex items-center gap-2">
+                            {/* Fila resumen Swagger */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedId(isOpen ? "" : ep.id)
+                              }
+                              className="w-full px-3.5 py-2.5 flex flex-wrap md:flex-nowrap items-center gap-3 text-left hover:bg-white/70 transition-colors"
+                            >
                               <span
-                                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getPaymentBadgeClasses(pay.status)}`}
+                                className={`inline-flex items-center justify-center w-16 py-1 rounded-md text-[11px] font-mono font-bold tracking-wide shrink-0 ${getMethodBadgeClasses(
+                                  ep.method
+                                )}`}
                               >
-                                {pay.status}
+                                {ep.method}
                               </span>
-                              {pay.status === "POSTED" && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActionMode("void");
-                                    setVoidPaymentId(pay.id);
-                                  }}
-                                  className="text-[11px] font-semibold text-[#832158] hover:underline"
-                                >
-                                  Anular
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
 
-                {transfers.length > 0 && (
-                  <div className="pt-3 border-t border-[#13191B]/10 space-y-2">
-                    <span className="block text-xs font-semibold text-[#166088]">
-                      Transferencias internas recientes (neutras en resultados)
-                    </span>
-                    <div className="space-y-1.5">
-                      {transfers.slice(0, 4).map((trf) => (
-                        <div
-                          key={trf.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8F9FA] border border-[#13191B]/10 text-xs"
-                        >
-                          <div className="text-[#13191B]">
-                            <strong>
-                              {accountById.get(trf.fromAccountId)?.name ??
-                                "Origen"}
-                            </strong>{" "}
-                            →{" "}
-                            <strong>
-                              {accountById.get(trf.toAccountId)?.name ??
-                                "Destino"}
-                            </strong>
-                            {trf.notes && (
-                              <span className="text-[#788288]">
-                                {" "}
-                                · {trf.notes}
+                              <code className="text-xs sm:text-[13px] font-mono font-semibold text-[#13191B] shrink-0">
+                                {ep.path}
+                              </code>
+
+                              <span className="text-xs text-[#4B555B] flex-1 min-w-[160px] truncate">
+                                {ep.title}
                               </span>
+
+                              <div className="flex items-center gap-2 ml-auto shrink-0">
+                                {result && (
+                                  <span
+                                    className={`text-[11px] font-mono font-semibold tabular-nums px-2 py-0.5 rounded border ${
+                                      result.ok
+                                        ? "bg-[#1E6F5C]/10 text-[#1E6F5C] border-[#1E6F5C]/25"
+                                        : "bg-[#832158]/10 text-[#832158] border-[#832158]/25"
+                                    }`}
+                                  >
+                                    {result.statusCode} · {result.latencyMs}ms
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${getTierBadgeClasses(
+                                    ep.tier
+                                  )}`}
+                                >
+                                  {ep.tier}
+                                </span>
+                                {isOpen ? (
+                                  <ChevronDown className="w-4 h-4 text-[#4B555B]" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4 text-[#4B555B]" />
+                                )}
+                              </div>
+                            </button>
+
+                            {/* Cuerpo expandido: Request (Try it out) | Response */}
+                            {isOpen && (
+                              <div className="border-t border-[#13191B]/12 bg-white p-4 space-y-4">
+                                {/* Metadata rápida del endpoint */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#13191B]/10">
+                                  <p className="text-xs text-[#4B555B] max-w-3xl">
+                                    {ep.summary}
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[#788288] shrink-0">
+                                    <span className="px-2 py-0.5 rounded bg-[#F2F4F5] border border-[#13191B]/10 text-[#13191B]">
+                                      {ep.actionName}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded bg-[#F2F4F5] border border-[#13191B]/10">
+                                      {ep.permissions.join(", ")}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                                  {/* Columna 1: Request (Try it out) */}
+                                  <div className="space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-[#13191B]">
+                                        Request · Try it out
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {ep.presets?.map((preset) => (
+                                          <button
+                                            key={preset.label}
+                                            type="button"
+                                            onClick={() =>
+                                              handleResetJson(ep, preset.payload)
+                                            }
+                                            className="px-2 py-1 text-[10px] font-semibold rounded bg-[#1B4D6E]/8 text-[#1B4D6E] border border-[#1B4D6E]/20 hover:bg-[#1B4D6E]/15 transition-colors"
+                                          >
+                                            {preset.label}
+                                          </button>
+                                        ))}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleResetJson(ep)}
+                                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold rounded bg-[#F2F4F5] text-[#4B555B] border border-[#13191B]/14 hover:text-[#13191B]"
+                                        >
+                                          <RotateCcw className="w-3 h-3" />
+                                          Reset JSON
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {/* Reglas de validación */}
+                                    <ul className="space-y-1 text-[11px] text-[#4B555B] bg-[#F2F4F5] border border-[#13191B]/10 rounded-lg px-3 py-2">
+                                      {ep.validationRules.map((rule) => (
+                                        <li key={rule} className="leading-snug">
+                                          • {rule}
+                                        </li>
+                                      ))}
+                                    </ul>
+
+                                    {/* Editor JSON monoespaciado */}
+                                    <textarea
+                                      rows={12}
+                                      spellCheck={false}
+                                      value={draft}
+                                      onChange={(e) =>
+                                        setPayloadDrafts((prev) => ({
+                                          ...prev,
+                                          [ep.id]: e.target.value,
+                                        }))
+                                      }
+                                      className="w-full p-3 text-xs font-mono leading-relaxed bg-[#F8F9FA] text-[#13191B] border border-[#13191B]/18 rounded-lg focus:outline-none focus:border-[#832158] custom-scroll tabular-nums"
+                                    />
+
+                                    <div className="flex items-center gap-2.5">
+                                      <button
+                                        type="button"
+                                        disabled={isRunning}
+                                        onClick={() => void handleExecute(ep)}
+                                        className="inline-flex items-center gap-2 px-5 py-2 bg-[#1E6F5C] hover:opacity-95 text-white text-xs font-semibold btn-asymmetric transition-opacity disabled:opacity-50"
+                                      >
+                                        <Play className="w-3.5 h-3.5 fill-current" />
+                                        {isRunning ? "Ejecutando..." : "Ejecutar"}
+                                      </button>
+                                      <span className="text-[11px] text-[#788288]">
+                                        Llama a la Server Action real en modo{" "}
+                                        <code className="font-mono">mock</code>
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Columna 2: Response */}
+                                  <div className="space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-semibold text-[#13191B]">
+                                          Response
+                                        </span>
+                                        {result ? (
+                                          <>
+                                            <span
+                                              className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded border tabular-nums ${
+                                                result.ok
+                                                  ? "bg-[#1E6F5C]/12 text-[#1E6F5C] border-[#1E6F5C]/25"
+                                                  : "bg-[#832158]/10 text-[#832158] border-[#832158]/25"
+                                              }`}
+                                            >
+                                              {result.statusCode}{" "}
+                                              {result.statusText}
+                                            </span>
+                                            <span className="text-[11px] font-mono text-[#788288] tabular-nums">
+                                              {result.latencyMs} ms
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <span className="text-[11px] font-mono text-[#788288]">
+                                            Sin ejecutar
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {result && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            copyText(
+                                              result.body,
+                                              "Respuesta JSON copiada al portapapeles",
+                                              ep.id
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#F2F4F5] text-[#13191B] border border-[#13191B]/14 rounded-lg hover:border-[#832158] hover:text-[#832158] transition-colors"
+                                        >
+                                          {copiedId === ep.id ? (
+                                            <>
+                                              <Check className="w-3 h-3" />
+                                              Copiado
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Copy className="w-3 h-3" />
+                                              Copiar JSON
+                                            </>
+                                          )}
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {result?.note && (
+                                      <div className="px-3 py-1.5 rounded-lg bg-[#1B4D6E]/8 border border-[#1B4D6E]/20 text-[11px] font-medium text-[#1B4D6E]">
+                                        {result.note}
+                                      </div>
+                                    )}
+
+                                    <pre
+                                      className={`p-3.5 rounded-lg border text-xs font-mono leading-relaxed overflow-auto max-h-[360px] min-h-[268px] custom-scroll tabular-nums ${
+                                        result
+                                          ? result.ok
+                                            ? "bg-[#F2F4F5] border-[#1E6F5C]/25 text-[#13191B]"
+                                            : "bg-[#832158]/[0.04] border-[#832158]/25 text-[#832158]"
+                                          : "bg-[#F2F4F5] border-[#13191B]/12 text-[#788288]"
+                                      }`}
+                                    >
+                                      <code>
+                                        {result
+                                          ? result.body
+                                          : `// Presiona "Ejecutar" para invocar\n// ${ep.method} ${ep.path}\n// y visualizar el JSON real devuelto por ${ep.actionName}.`}
+                                      </code>
+                                    </pre>
+                                  </div>
+                                </div>
+                              </div>
                             )}
                           </div>
-                          <span className="font-display font-semibold tabular-nums text-[#166088]">
-                            {formatMoney(trf.amount, trf.currency)}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
-                  </div>
-                )}
+                  )}
+                </ArchitectPanel>
+              );
+            })}
+
+            {filteredEndpoints.length === 0 && (
+              <ArchitectPanel className="p-8 text-center text-xs text-[#788288]">
+                No hay endpoints que coincidan con el filtro actual.
               </ArchitectPanel>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -2124,8 +1737,7 @@ export function TrxLabView({
           PESTAÑA 2: MATRIZ COMERCIAL Y SWITCHES (TRX_CONFIG)
       ===================================================================== */}
       {activeTab === "commercial" && (
-        <div className="space-y-6">
-          {/* Switches vivos de TRX_CONFIG */}
+        <div className="space-y-5">
           <ArchitectPanel rail="left" className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -2137,13 +1749,13 @@ export function TrxLabView({
                     Interruptores operativos (TRX_CONFIG)
                   </h2>
                   <p className="text-xs text-[#4B555B] mt-0.5">
-                    Cambia las reglas del módulo en vivo sin tocar código y
-                    prueba el impacto inmediato en la pestaña Explorador.
+                    Cambia cualquier regla aquí y vuelve al explorador Swagger:
+                    los endpoints validan contra esta configuración en vivo.
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-medium text-[#4B555B] tabular-nums">
-                Prefijo: <strong>{config.orderCodePrefix}</strong> · Moneda:{" "}
+              <span className="text-xs font-mono text-[#4B555B] tabular-nums">
+                prefix: <strong>{config.orderCodePrefix}</strong> · currency:{" "}
                 <strong>{config.defaultCurrency}</strong>
               </span>
             </div>
@@ -2154,14 +1766,14 @@ export function TrxLabView({
                 return (
                   <div
                     key={sw.key}
-                    className="p-4 rounded-xl bg-[#F8F9FA] border border-[#13191B]/12 flex items-start justify-between gap-4"
+                    className="p-4 rounded-xl bg-[#F2F4F5] border border-[#13191B]/12 flex items-start justify-between gap-4"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-[#13191B]">
                           {sw.label}
                         </span>
-                        <code className="text-[11px] text-[#788288]">
+                        <code className="text-[11px] font-mono text-[#1B4D6E]">
                           {sw.key}
                         </code>
                       </div>
@@ -2173,10 +1785,10 @@ export function TrxLabView({
                       type="button"
                       role="switch"
                       aria-checked={isOn}
-                      disabled={busy}
-                      onClick={() => handleToggleConfig(sw.key)}
+                      disabled={savingConfig}
+                      onClick={() => void handleToggleConfig(sw.key)}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        isOn ? "bg-[#0D5C54]" : "bg-[#13191B]/20"
+                        isOn ? "bg-[#1E6F5C]" : "bg-[#13191B]/20"
                       }`}
                     >
                       <span
@@ -2189,16 +1801,15 @@ export function TrxLabView({
                 );
               })}
 
-              {/* Tasa de impuesto configurable */}
-              <div className="p-4 rounded-xl bg-[#F8F9FA] border border-[#13191B]/12 flex items-center justify-between gap-4">
+              <div className="p-4 rounded-xl bg-[#F2F4F5] border border-[#13191B]/12 flex items-center justify-between gap-4">
                 <div className="space-y-1">
                   <span className="text-sm font-semibold text-[#13191B]">
                     Tasa de impuesto por defecto (%)
                   </span>
                   <p className="text-xs text-[#4B555B]">
-                    Se aplica automáticamente en{" "}
-                    <code>calculateOrderTotals</code> cuando{" "}
-                    <code>enableTax</code> está activo.
+                    Aplicada por <code className="font-mono">calculateOrderTotals</code>{" "}
+                    cuando <code className="font-mono">enableTax</code> es{" "}
+                    <code className="font-mono">true</code>.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2209,12 +1820,12 @@ export function TrxLabView({
                     step="0.5"
                     value={taxRateDraft}
                     onChange={(e) => setTaxRateDraft(e.target.value)}
-                    className="w-20 px-2.5 py-1.5 text-sm tabular-nums bg-white border border-[#13191B]/18 rounded-lg focus:outline-none focus:border-[#832158]"
+                    className="w-20 px-2.5 py-1.5 text-sm font-mono tabular-nums bg-white border border-[#13191B]/18 rounded-lg focus:outline-none focus:border-[#832158]"
                   />
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={handleApplyTaxRate}
+                    disabled={savingConfig}
+                    onClick={() => void handleApplyTaxRate()}
                     className="px-3 py-1.5 text-xs font-semibold bg-[#13191B] text-white rounded-lg hover:bg-[#832158] transition-colors disabled:opacity-50"
                   >
                     Aplicar
@@ -2224,31 +1835,30 @@ export function TrxLabView({
             </div>
           </ArchitectPanel>
 
-          {/* Matriz de capacidades por nivel desde manifest.ts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {(
               [
                 {
                   tierKey: "ESENCIAL" as const,
                   title: "Esencial",
-                  accent: "#0D5C54",
-                  subtitle: "Operación diaria base y registro de caja",
+                  accent: "#1E6F5C",
+                  subtitle: "Operación base: órdenes, pagos, cuentas y categorías",
                 },
                 {
                   tierKey: "CONTROL" as const,
                   title: "Control",
-                  accent: "#166088",
-                  subtitle: "Turnos, arqueos, cuentas por cobrar y reportes",
+                  accent: "#1B4D6E",
+                  subtitle: "Turnos, arqueos, transferencias, cobranzas y soft-void",
                 },
                 {
                   tierKey: "PRO" as const,
                   title: "Pro",
                   accent: "#832158",
-                  subtitle: "Transferencias, soft-void, reembolsos y auditoría",
+                  subtitle: "Reembolsos, TRX_CONFIG, bitácora inmutable y exportación",
                 },
               ] as const
             ).map((plan) => {
-              const endpoints = manifestByTier[plan.tierKey];
+              const tierEndpoints = manifestByTier[plan.tierKey];
               return (
                 <ArchitectPanel key={plan.tierKey} className="p-5 space-y-4">
                   <div className="pb-3 border-b border-[#13191B]/12 flex items-start justify-between gap-2">
@@ -2265,15 +1875,15 @@ export function TrxLabView({
                       <p className="text-xs text-[#4B555B]">{plan.subtitle}</p>
                     </div>
                     <span className="text-lg font-display font-semibold tabular-nums text-[#13191B]">
-                      {endpoints.length}
+                      {tierEndpoints.length}
                     </span>
                   </div>
 
-                  <div className="space-y-3">
-                    {endpoints.map((ep) => (
+                  <div className="space-y-2.5">
+                    {tierEndpoints.map((ep) => (
                       <div
                         key={ep.id}
-                        className="p-3 rounded-xl bg-[#F8F9FA] border border-[#13191B]/10 space-y-1"
+                        className="p-3 rounded-xl bg-[#F2F4F5] border border-[#13191B]/10 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#13191B]">
@@ -2286,7 +1896,7 @@ export function TrxLabView({
                         <p className="text-[11px] text-[#4B555B] leading-relaxed">
                           {ep.description}
                         </p>
-                        <div className="pt-1 text-[10px] text-[#788288] font-mono truncate">
+                        <div className="pt-0.5 text-[10px] text-[#788288] font-mono truncate">
                           {ep.handler}
                         </div>
                       </div>
@@ -2306,17 +1916,17 @@ export function TrxLabView({
         <ArchitectPanel rail="left" className="p-5 sm:p-6 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#13191B]/12">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#0D5C54]/10 text-[#0D5C54] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[#1E6F5C]/10 text-[#1E6F5C] flex items-center justify-center shrink-0">
                 <Database className="w-4 h-4" />
               </div>
               <div>
                 <h2 className="text-lg font-display font-semibold text-[#13191B]">
-                  Esquema SQL, RPCs Atómicas y Políticas RLS
+                  SQL y Políticas RLS
                 </h2>
                 <p className="text-xs text-[#4B555B] mt-0.5">
-                  Scripts idempotentes listos para ejecutar en Supabase o
-                  PostgreSQL estándar (100% <code>NUMERIC(14,2)</code>, cero{" "}
-                  <code>FLOAT</code>).
+                  Scripts idempotentes listos para PostgreSQL / Supabase (100%{" "}
+                  <code className="font-mono">NUMERIC(14,2)</code>, cero{" "}
+                  <code className="font-mono">FLOAT</code>).
                 </p>
               </div>
             </div>
@@ -2336,10 +1946,10 @@ export function TrxLabView({
                     key={tab.key}
                     type="button"
                     onClick={() => setActiveSqlFile(tab.key)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-mono font-semibold border transition-colors ${
                       active
                         ? "bg-[#832158] text-white border-[#832158]"
-                        : "bg-[#F8F9FA] text-[#4B555B] border-[#13191B]/16 hover:border-[#13191B]/40 hover:text-[#13191B]"
+                        : "bg-[#F2F4F5] text-[#4B555B] border-[#13191B]/16 hover:border-[#13191B]/40 hover:text-[#13191B]"
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -2350,16 +1960,16 @@ export function TrxLabView({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F8F9FA] border border-[#13191B]/12">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F2F4F5] border border-[#13191B]/12">
             <div className="space-y-0.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <code className="text-xs font-semibold text-[#13191B]">
+                <code className="text-xs font-mono font-semibold text-[#13191B]">
                   {currentSqlMeta.path}
                 </code>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#0D5C54]/10 text-[#0D5C54]">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#1E6F5C]/10 text-[#1E6F5C]">
                   {currentSqlMeta.badge}
                 </span>
-                <span className="text-[11px] text-[#788288] tabular-nums">
+                <span className="text-[11px] font-mono text-[#788288] tabular-nums">
                   {currentSqlLines} líneas
                 </span>
               </div>
@@ -2368,7 +1978,14 @@ export function TrxLabView({
 
             <button
               type="button"
-              onClick={() => handleCopySql(activeSqlFile)}
+              onClick={() =>
+                copyText(
+                  currentSqlContent,
+                  `${currentSqlMeta.fileName} copiado al portapapeles`,
+                  activeSqlFile,
+                  true
+                )
+              }
               className="inline-flex items-center gap-1.5 self-start sm:self-auto px-4 py-2 bg-[#13191B] text-white text-xs font-semibold btn-asymmetric hover:bg-[#832158] transition-colors shrink-0"
             >
               {copiedSqlKey === activeSqlFile ? (
@@ -2385,7 +2002,7 @@ export function TrxLabView({
             </button>
           </div>
 
-          <pre className="p-4 sm:p-5 rounded-xl bg-[#F8F9FA] border border-[#13191B]/14 text-xs text-[#13191B] leading-relaxed overflow-auto max-h-[540px] custom-scroll font-mono">
+          <pre className="p-4 sm:p-5 rounded-xl bg-[#F2F4F5] border border-[#13191B]/14 text-xs text-[#13191B] leading-relaxed overflow-auto max-h-[540px] custom-scroll font-mono">
             <code>{currentSqlContent}</code>
           </pre>
         </ArchitectPanel>

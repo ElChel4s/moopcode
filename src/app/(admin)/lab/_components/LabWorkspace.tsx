@@ -330,7 +330,7 @@ export function LabWorkspace({
                 }`}
                 onClick={() => setActiveTab("explorer")}
               >
-                {isTrxCore ? "Explorador y Demo en Vivo" : "Explorador y Pruebas"}
+                {isTrxCore ? "Explorador de Endpoints" : "Explorador y Pruebas"}
               </button>
               <button
                 type="button"
